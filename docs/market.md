@@ -1420,8 +1420,8 @@ The shipped settings fail the rule under both targets. With `fresh`, trained min
 -0.2607 on `vol_24h`, positive in 0 of 6 quarters, and -0.0135 on `oi_24h`, positive in 1 of 6; the
 trained embedding keeps less of the fast inputs than the untrained one, and the target's spread
 across a batch ends near 0.25. The input row explains 2% of next-day `oi_24h` and the untrained
-copy's six-quarter mean runs from 0.009 to 0.023 across its three seeds, so on that target the
-check sees only a difference larger than that spread.
+copy's six-quarter mean runs from 0.009 to 0.023 across its three seeds, a spread as large as the
+difference found on that target.
 
 Other strengths of the variance and covariance terms were then screened, on real data by the same
 check and on a synthetic panel with a planted 24-hour chirp, where the probe's AUC from the last
@@ -1453,8 +1453,10 @@ panels are not in the repository (issue #244).
 
 No setting screened passes both checks, so no setting was changed, and the decision recorded in
 issue #233 is to score the shipped encoder although it fails the rule. The comparison below, and
-the held-back test, are therefore of the window comparator with a JEPA whose pretraining did not
-beat its untrained copy on the label-free check.
+the held-back test, are therefore of the window comparator with a JEPA trained by settings whose
+encoders did not beat their untrained copies on the label-free check. The check was run on the
+development folds' encoders. It cannot be run on the final run's, which are fitted by the same
+settings on the whole development span and leave no hour of it to judge on.
 
 Sequence models were compared with the classical arms on cascade labels twice, by `panel compare`
 with `--unbound` on the six forward quarters of the development span: first on the run trained
@@ -1964,23 +1966,26 @@ are complete. The thresholds sit below those levels because the test span's supp
 The three outcomes mean:
 
 - `supported`: the frozen JEPA with its probe ranked cascades above the window comparator on the
-  test span. It does not show that pretraining is the cause; the `jepa` minus `twin` row speaks to
-  that.
+  test span. It does not show that pretraining is the cause, and no row here isolates that: the
+  JEPA and the twin are read through different readouts.
 - `not supported`: the lower bound is not above zero, so the test does not show this frozen JEPA,
-  which failed its label-free check, ranking above the window comparator. The estimate itself can
+  fitted by the settings that failed the label-free check on the development folds and scored under
+  the decision recorded in issue #233, ranking above the window comparator. The estimate itself can
   still be positive. It is a statement about this model and these inputs, not about JEPAs in
   general, and the rule has no outcome for the comparator being better.
 - `inconclusive`: the test span's labels, on the rows that have every input, did not meet the
   support thresholds, and nothing was scored.
 
 The other pairs are descriptive. They have no outcome and no threshold, and their roles are fixed
-here: `jepa` minus `twin` is what pretraining adds to the untrained encoder; `twin` minus
-`classical` is the untrained encoder against the comparator; `supervised` minus `classical` is the
-same encoder trained on the labels against the comparator; `jepa` minus `supervised` is pretraining
-against label training; `jepa-vol` minus `classical-vol` is the same question on price and
-volatility inputs alone; `jepa` minus `classic` compares with the classic early-warning indicators
-and is not like for like, since the JEPA reads more inputs. The primary pair is also reported on
-the long and the short side alone. The report prints the complete-draws row for the primary only;
+here: `jepa` minus `twin` is the trained encoder read through `last` against its untrained copy
+read through `means`, each the rule's choice, so it compares the two pipelines and does not isolate
+what pretraining adds; `twin` minus `classical` is the untrained encoder against the comparator;
+`supervised` minus `classical` is the same encoder trained on the labels against the comparator;
+`jepa` minus `supervised` is the pretrained pipeline against label training; `jepa-vol` minus
+`classical-vol` is the primary question on price and volatility inputs alone; `jepa` minus `classic`
+compares with the classic early-warning indicators and is not like for like, since the JEPA reads
+more inputs. The primary pair is also reported on the long and the short side alone. The report
+prints the complete-draws row for the primary only;
 for the other rows the same statistics are the `_complete` columns of `comparisons.parquet`. The
 support is computed at 24 hours only, so a 6-hour or 1-hour row has no support record: it is read
 with its own `complete_draws` and `folds` columns, and the `any` rows are kept for the record.
