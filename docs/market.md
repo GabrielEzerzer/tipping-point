@@ -1452,7 +1452,8 @@ against 0.75), while that encoder fine-tuned on the labels reached 0.87 and 0.94
 panels are not in the repository (issue #244).
 
 No setting screened passes both checks, so no setting was changed, and the decision recorded in
-issue #233 is to score the shipped encoder although it fails the rule. The comparison below, and
+issue #233 is to score an encoder fitted by the shipped settings although those settings failed
+the rule on the development folds. The comparison below, and
 the held-back test, are therefore of the window comparator with a JEPA trained by settings whose
 encoders did not beat their untrained copies on the label-free check. The check was run on the
 development folds' encoders. It cannot be run on the final run's, which are fitted by the same
