@@ -1420,8 +1420,8 @@ The shipped settings fail the rule under both targets. With `fresh`, trained min
 -0.2607 on `vol_24h`, positive in 0 of 6 quarters, and -0.0135 on `oi_24h`, positive in 1 of 6; the
 trained embedding keeps less of the fast inputs than the untrained one, and the target's spread
 across a batch ends near 0.25. The input row explains 2% of next-day `oi_24h` and the untrained
-copy's value moves by 0.01 to 0.02 between seeds, so on that target the check sees only a larger
-difference than that.
+copy's six-quarter mean runs from 0.009 to 0.023 across its three seeds, so on that target the
+check sees only a difference larger than that spread.
 
 Other strengths of the variance and covariance terms were then screened, on real data by the same
 check and on a synthetic panel with a planted 24-hour chirp, where the probe's AUC from the last
@@ -1437,17 +1437,18 @@ forward quarters, except the first row, which is the full run above, so they do 
 | predictor | 5.0 | 0.2 | 0.654 | -0.2606 | -0.0099 | 0.11 |
 | predictor | 10.0 | 0.4 | 0.549 | -0.0688 | +0.0088 | 0.17 |
 | predictor | 25.0 | 1.0 | not run | -0.0052 | +0.0076 | 0.17 |
-| z | 1.0 | 0.04 | 0.517 | -0.1486 | -0.0314 | not recorded |
+| z | 1.0 | 0.04 | 0.517 | -0.1486 | -0.0314 | 0.11 |
 | z | 25.0 | 1.0 | 0.509 | -0.0026 | +0.0129 | 0.45 |
 
 The two checks move against each other along the whole range: a penalty weak enough to let the
 encoder find the planted signal lets it drop the fast inputs on real data, and one strong enough to
 stop that leaves the planted signal unlearned. At `z`, 25.0 and 1.0, training for 9000 and 30000
-steps instead of 3000 lowered the prediction loss (0.64 and 0.62 on the two quarters at 3000 steps,
-0.31 and 0.44 at 30000) and moved the `vol_24h` difference from -0.0026 to -0.0163 and -0.0578. On
-two synthetic panels built to resemble a market, a rise in persistence and volatility and a rise in
-level, the shipped objective's probe was below the untrained copy's (0.61 against 0.67, and 0.69
-against 0.75), while that encoder fine-tuned on the labels reached 0.88 and 0.94. The synthetic
+steps instead of 3000 lowered the prediction loss at the last step (0.64 and 0.61 on the two
+quarters at 3000 steps, 0.30 and 0.44 at 30000) and moved the `vol_24h` difference from -0.0026 to
+-0.0163 and -0.0578. On two synthetic panels built to resemble a market, a rise in persistence and
+volatility and a rise in level, the shipped objective's probe was below the untrained copy's (0.61
+against 0.67, and 0.69
+against 0.75), while that encoder fine-tuned on the labels reached 0.87 and 0.94. The synthetic
 panels are not in the repository (issue #244).
 
 No setting screened passes both checks, so no setting was changed, and the decision recorded in
@@ -1945,8 +1946,10 @@ sequence run trained with `target = "fresh"` and from the classical run, and is 
 | `classical-vol` | window comparator | `vol` | `spreads` | 0.001 |
 | `classic` | rung `classic` | `classic` | | 1.0 |
 
-A sequence arm's score is the mean over its seeds of the logit. Its models are the final run's:
-fitted once on 2022-01-01 to 2023-11-30 by `panel/sequence-final.toml` and never refitted.
+A sequence arm's score is the mean over its seeds of the logit. Its encoders are the final run's:
+fitted once on 2022-01-01 to 2023-11-30 by `panel/sequence-final.toml` and never refitted. The
+probes of the JEPA and the twin, and the classical arms, are fitted on those same hours by the test
+run.
 
 The decision rule reads the lower 5% bootstrap point of the primary difference on complete draws
 (`bound = "q05"`, `draws = "complete"`), a one-sided reading at 5%. The support thresholds are
@@ -1963,11 +1966,12 @@ The three outcomes mean:
 - `supported`: the frozen JEPA with its probe ranked cascades above the window comparator on the
   test span. It does not show that pretraining is the cause; the `jepa` minus `twin` row speaks to
   that.
-- `not supported`: this frozen JEPA, which failed its label-free check, did not rank above the
-  window comparator. It is a statement about this model and these inputs, not about JEPAs in
+- `not supported`: the lower bound is not above zero, so the test does not show this frozen JEPA,
+  which failed its label-free check, ranking above the window comparator. The estimate itself can
+  still be positive. It is a statement about this model and these inputs, not about JEPAs in
   general, and the rule has no outcome for the comparator being better.
-- `inconclusive`: the test span's labels did not meet the support thresholds, and nothing was
-  scored.
+- `inconclusive`: the test span's labels, on the rows that have every input, did not meet the
+  support thresholds, and nothing was scored.
 
 The other pairs are descriptive. They have no outcome and no threshold, and their roles are fixed
 here: `jepa` minus `twin` is what pretraining adds to the untrained encoder; `twin` minus
@@ -1977,22 +1981,34 @@ against label training; `jepa-vol` minus `classical-vol` is the same question on
 volatility inputs alone; `jepa` minus `classic` compares with the classic early-warning indicators
 and is not like for like, since the JEPA reads more inputs. The primary pair is also reported on
 the long and the short side alone. The report prints the complete-draws row for the primary only;
-for the other rows the same statistics are the `_complete` columns of `comparisons.parquet`. A
-6-hour or 1-hour row is read only where its own support meets the thresholds above, and the `any`
-rows are kept for the record.
+for the other rows the same statistics are the `_complete` columns of `comparisons.parquet`. The
+support is computed at 24 hours only, so a 6-hour or 1-hour row has no support record: it is read
+with its own `complete_draws` and `folds` columns, and the `any` rows are kept for the record.
 
 Limits of the test as planned:
 
 - The rule has no minimum effect size: any lower bound above zero is `supported`.
 - The bootstrap redraws 14-day blocks within quarters, holding the fitted models and the observed
   quarters fixed. It measures neither refitting nor a new quarter, assumes blocks are independent,
-  and gives a quarter's last, shorter block the same weight as a full one. A quarter whose positives
-  sit in one block has no variation on that side.
+  and gives a quarter's last, shorter block the same weight as a full one. In a quarter whose
+  positives sit in one block, the positives do not vary from draw to draw; only the negatives do.
+- Reading complete draws conditions the bootstrap on every scoreable quarter keeping both classes
+  on both sides. Up to half the draws can be dropped, and the draws kept are those that hit the
+  blocks holding the sparse side's positives, which can narrow the interval. The thresholds still
+  admit a scoreable quarter whose positives sit in a single block.
 - Quarters weigh equally whatever their number of cascades, and the two sides weigh equally
   although the short side has far fewer.
 - The AUC is pooled across coins inside a quarter, so part of what it ranks is which coins cascade
   more.
-- The models are fitted once on 2022 and 2023 and scored over 33 months without refitting.
+- The models, and the mean and standard deviation each input is scaled by, are fitted once on 2022
+  and 2023 and used over 33 months without refitting.
+- The coins are the 30 of the development runs. None is added, and one that stops trading is not
+  replaced.
+- Every arm is scored on the ladder's common rows, which need every input of every rung, the market
+  means included although no arm here reads them. At an hour when fewer than 15 coins have a
+  leverage input, its market mean is missing and every coin's row is dropped for every arm.
+- The labels are the cascade proxy described above, built from the archive's bars and open
+  interest, not from an exchange's liquidation records.
 - A sequence arm is the mean of three seeds; a classical arm is a single fit.
 - A coin that stops trading, or days the archive does not publish, remove rows; the report lists
   the missing files by coin.
