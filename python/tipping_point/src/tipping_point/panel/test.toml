@@ -1,0 +1,118 @@
+end = 2026-09-30
+code_sha256 = "3d93472447701cc2002993b43261807e9fdf00966594604f3f00e74c8ef16977"
+approved = [
+    "82dcd2745dfff55f9c173239bcec96347a9012a9",
+    "9cf65757c523d5a85417f8729e404280f847b107",
+    "6818de1b41e926c1454255619a0a97791d668abe",
+]
+pairs = [
+    ["jepa", "classical"],
+    ["jepa", "twin"],
+    ["jepa", "supervised"],
+    ["twin", "classical"],
+    ["supervised", "classical"],
+    ["jepa-vol", "classical-vol"],
+    ["jepa", "classic"],
+]
+primary = ["jepa", "classical"]
+side = "long+short"
+horizon = 24
+
+[runs.labels]
+run = "20261124T020153Z-panel-20220101-20231231"
+manifest_sha256 = "ec602a7893a7e4f6fbc56d23cb76097176e0dc7115937664478f572f7e777262"
+
+[runs.inputs]
+run = "20261130T233933Z-inputs"
+manifest_sha256 = "63cfe43e688bf9bea455016bac96fc8842874e6b41011a1a874ec2a3aa976347"
+
+[runs.final]
+run = "20261201T033127Z-final"
+manifest_sha256 = "0905cfb445c4420611858703803adc5cf5e6b2a69a948552e2bb6d04009b29e9"
+plan_sha256 = "ed11fca8f906e6bcf7097bd81e5fc17f0d66685a1a845361b5250c32ed2b4dff"
+ladder_sha256 = "14d852b4f8859802fffe1daecffb9fee19033263d50b14b28c7bd682ab6734fa"
+
+[[arms]]
+name = "jepa"
+kind = "sequence"
+model = "jepa"
+variant = "full"
+readout = "last"
+c = 0.001
+seeds = [1, 2, 3]
+
+[arms.encoders]
+"encoders/full-forward-fold8-seed1-jepa.pt" = "ef34cc9d8a93f15ac3ecf6dfca6e6faafd731a9de5eb02b0207d289b8506fe79"
+"encoders/full-forward-fold8-seed2-jepa.pt" = "52a4cc4e4acc3ffcfab6e6a948c0cc1816db0df23dad96087103d3b5e1c5fefa"
+"encoders/full-forward-fold8-seed3-jepa.pt" = "45272f65868dbcb2cf02fdaef307809b8e335d11ca890003855e7982795ac3f5"
+
+[[arms]]
+name = "twin"
+kind = "sequence"
+model = "twin"
+variant = "full"
+readout = "means"
+c = 0.001
+seeds = [1, 2, 3]
+
+[arms.encoders]
+"encoders/full-forward-fold8-seed1-twin.pt" = "748924d6541aba554f0297c2e72d1d1490bfb5bbfc7a9199fe0cb87bc18b111b"
+"encoders/full-forward-fold8-seed2-twin.pt" = "f22760f5dad08dc3f95aa87f64cd8a5157e49b6be918545b05944a7dea2953bd"
+"encoders/full-forward-fold8-seed3-twin.pt" = "16377c241d288bc500330a5c9a7bdc4aa98a9be8ff45c9431615826122051101"
+
+[[arms]]
+name = "supervised"
+kind = "sequence"
+model = "supervised"
+variant = "full"
+seeds = [1, 2, 3]
+
+[arms.encoders]
+"encoders/full-forward-fold8-seed1-supervised.pt" = "134b8a5d72f2c0736b3677a76ead17671a1d9eed12bee6a9c4d55effa325e2eb"
+"encoders/full-forward-fold8-seed2-supervised.pt" = "a4cfc39b930c99988ac76ac3c1e71c61ac1aae543a488316d0b0fe9da8ad504c"
+"encoders/full-forward-fold8-seed3-supervised.pt" = "748ee4d24a5a29e5012e0987443ec6e7bece8a9dbe7e4c5c9fe58c721c7ca6b3"
+
+[[arms]]
+name = "classical"
+kind = "classical"
+model = "window"
+variant = "full"
+readout = "spreads"
+c = 0.0003
+
+[[arms]]
+name = "jepa-vol"
+kind = "sequence"
+model = "jepa"
+variant = "vol"
+readout = "last"
+c = 0.001
+seeds = [1, 2, 3]
+
+[arms.encoders]
+"encoders/vol-forward-fold8-seed1-jepa.pt" = "0163ffb98064df98b5baf5cbbe74ed160a0a45c0308e5b738bae73ba4a4638b0"
+"encoders/vol-forward-fold8-seed2-jepa.pt" = "56c3a8de528fde427f931c2f3a5567a3f3e9302ad3d2e3c3a93f91ba2628add5"
+"encoders/vol-forward-fold8-seed3-jepa.pt" = "c91f1ab11423218fef7e0be99a149b89f7cd407ab53f1fb615ac99a93855b74e"
+
+[[arms]]
+name = "classical-vol"
+kind = "classical"
+model = "window"
+variant = "vol"
+readout = "spreads"
+c = 0.001
+
+[[arms]]
+name = "classic"
+kind = "classical"
+model = "rung"
+variant = "classic"
+c = 1.0
+
+[rule]
+bound = "q05"
+draws = "complete"
+min_quarters = 8
+min_complete = 0.5
+min_blocks = 3
+min_supported = 6
