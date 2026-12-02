@@ -1172,7 +1172,9 @@ The command chooses one configuration for every name and does not say which of t
 model is tested against. That is for the written plan to fix before any held-back day is opened:
 the one input variant of the primary comparison, each arm's configuration as chosen on the
 development span, how a sequence model's seeds are combined, and the one side and horizon it is
-read on, with every other pair named as secondary. `--fixed` exports a configuration named that
+read on, with every other pair named as secondary. The plan as first written fixed all of these
+before any held-back day was opened; its side was later changed once, after its test saw only the
+labels' support (see "The written plan"). `--fixed` exports a configuration named that
 way. The `classic` rung reads columns that neither variant has, so it is a secondary comparison.
 `panel compare` below scores the exported files as pairs.
 
@@ -1393,7 +1395,9 @@ this panel's ranking difference under the block assumption; the decision rule, w
 outcome when block support is weak, is for the written plan (issue #231).
 
 The primary pair, its side and its horizon must be fixed in the study's written plan before any
-held-back day is opened, and the frozen plan pins every arm's configuration. The shipped
+held-back day is opened, and the frozen plan pins every arm's configuration. The plan as first
+written did so; the second tested plan changed its side from `long+short` to `long` after the first
+test saw only the labels' support and scored no model, as recorded under "The written plan". The shipped
 `compare.toml` is the development comparison, without pins: `jepa` against `classical` on `full`,
 `long+short`, 24 h, as a placeholder, with JEPA against its twin and the supervised model, each
 against the classical arm, the `vol` variant, and `classic` as secondary pairs. It is not the frozen
