@@ -2030,9 +2030,11 @@ pretraining adds; `twin` minus `classical` is the untrained encoder against the 
 compares with the classic early-warning indicators and is not like for like, since the JEPA reads
 more inputs. The primary pair is also reported on the short side and on the mean of the two. The
 report prints the complete-draws row for the primary only; for the other rows the same statistics
-are the `_complete` columns of `comparisons.parquet`. The support is computed at 24 hours only, so a
-6-hour or 1-hour row has no support record: it is read with its own `complete_draws` and `folds`
-columns, and the `any` rows are kept for the record.
+are the `_complete` columns of `comparisons.parquet`. The support is computed on the plan's side
+(`long`) at 24 hours only, so the 24-hour `short`, `long+short` and `any` rows and every 6-hour or
+1-hour row have no support record in this run: each is read with its own `complete_draws` and
+`folds` columns, and the `any` rows are kept for the record. The first test's `support.json` holds
+the 24-hour short-side counts on the same span.
 
 Limits of the test as planned:
 
@@ -2048,8 +2050,10 @@ Limits of the test as planned:
 - Quarters weigh equally whatever their number of cascades.
 - The primary reads the long side only, a side picked after the first test found the short side's
   support too thin, while the configurations were chosen by the mean of both sides. The short side,
-  the one with fewer cascades, has no decision; its rows are descriptive and their complete-draws
-  statistics are read with the caution above.
+  the one with fewer cascades, has no decision; its rows are descriptive. At 24 hours the
+  `long+short` row read 0.434 of its draws complete in the first test's support, and the short row
+  about as few, so their complete-draws statistics keep fewer than half the draws and are
+  conditioned more strongly than the rule's floor of half allows for the primary.
 - The AUC is pooled across coins inside a quarter, so part of what it ranks is which coins cascade
   more.
 - The models, and the mean and standard deviation each input is scaled by, are fitted once on 2022
