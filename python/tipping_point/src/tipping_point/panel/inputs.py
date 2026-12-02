@@ -35,6 +35,7 @@ MARKET_MIN = 15
 TAU_BARS = (72, 288)
 TAU_HOURS = (84, 168)
 CHUNK = 1 << 22
+KLINE_COLUMNS = ("close", "volume", "taker_buy_share")
 GROUPS: dict[str, tuple[str, ...]] = {
     "vol": (
         "vol_1h",
@@ -411,8 +412,15 @@ def labels_run(path: Path, *, limit: date = span.HELD_BACK) -> dict[str, Any]:
 
 
 def last_bar(columns: Mapping[str, np.ndarray]) -> int:
-    complete = np.flatnonzero(np.isfinite(columns["close"]))
-    return int(complete[-1]) if complete.size else -1
+    traded = np.flatnonzero(columns["volume"] > 0)
+    return int(traded[-1]) if traded.size else -1
+
+
+def untraded(columns: Mapping[str, np.ndarray], last: int) -> dict[str, np.ndarray]:
+    out = dict(columns)
+    for name in KLINE_COLUMNS:
+        out[name] = np.where(np.arange(len(columns[name])) > last, np.nan, columns[name])
+    return out
 
 
 def unfunded(got: archive.Span, symbol: str, start: date, end: date, last_ns: int) -> list[str]:
@@ -480,6 +488,7 @@ def run(
             archive.day_ms(start), days, *(got.columns[(symbol, k)] for k in archive.KINDS)
         )
         last = last_bar(columns)
+        columns = untraded(columns, last)
         last_ns = int(columns["ts_ns"][last]) + BAR_NS if last >= 0 else 0
         absent = unfunded(got, symbol, start, end, last_ns)
         if absent:
