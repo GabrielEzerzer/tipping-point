@@ -2060,5 +2060,7 @@ trading at its last bar with positive volume and reads the bars after it as miss
 coins); the rewritten plan changes only `code_sha256`, to that code's. This happened before the
 run step and before any scoring step read a held-back table. What was seen of the test span is
 that those four coins have such tails, and the labels run's per-coin log line, which gives the days
-with a threshold, the range of `b`, the windows evaluated and the number of candidates. No score
-or result was seen.
+with a threshold, the range of `b`, the windows evaluated and the number of candidates, for every
+coin. Before it refused, the inputs run also printed its per-coin log line for the 17 coins it
+reached ahead of FTMUSDT, which gives the hours without a threshold and the three inputs with the
+largest share of missing values. No label, score or result was seen.
