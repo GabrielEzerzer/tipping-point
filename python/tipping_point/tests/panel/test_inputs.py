@@ -452,6 +452,9 @@ def write_archive(root: Path, raw: dict[str, dict[str, np.ndarray]], last: date)
         source = archive.Source("fundingRate", "XUSDT", f"{month:%Y-%m}")
         lo, hi = archive.day_ms(month), archive.day_ms((month + timedelta(days=32)).replace(day=1))
         rows = np.flatnonzero((fu["calc_time"] >= lo) & (fu["calc_time"] < hi))
+        if not rows.size:
+            missing[source.path] = {"status": "missing"}
+            continue
         lines = [f"{int(fu['calc_time'][i])},8,{_value(float(fu['rate'][i]))}" for i in rows]
         text = "\n".join([market_header("fundingRate"), *lines]) + "\n"
         put(root / source.path, source.name, text)
@@ -586,6 +589,69 @@ def test_no_input_through_the_command_reads_data_after_its_hour(tmp_path: Path) 
         got = row_at_t(tmp_path, name, data, last, end, scrambled_after)
         for column in inputs.OWN:
             assert same(got[column], base[column]), (name, column)
+
+
+def flat_after(raw: dict, last_ms: int) -> tuple[dict, dict]:
+    kl, me, fu = raw["klines"], raw["metrics"], raw["fundingRate"]
+    later = kl["open_time"] >= last_ms + bars.BAR_MS
+    price = kl["close"][np.flatnonzero(~later)[-1]]
+    flat = {name: values.copy() for name, values in kl.items()}
+    for name in ("open", "high", "low", "close"):
+        flat[name][later] = price
+    for name in ("volume", "taker", "count"):
+        flat[name][later] = 0.0
+    kept = {
+        "metrics": {k: v[me["create_time"] <= last_ms] for k, v in me.items()},
+        "fundingRate": {k: v[fu["calc_time"] <= last_ms] for k, v in fu.items()},
+    }
+    stopped = {"klines": {k: v[~later] for k, v in kl.items()}, **kept}
+    return {"klines": flat, **kept}, stopped
+
+
+@pytest.mark.parametrize(
+    "last", [datetime(2022, 11, 30, 20, tzinfo=UTC), datetime(2022, 12, 6, 12, tzinfo=UTC)]
+)
+def test_a_coin_whose_bars_go_flat_after_its_last_trade_reads_as_if_its_archive_stopped(
+    tmp_path: Path, last: datetime
+) -> None:
+    raw = raw_archive()
+    last_ms = int(last.timestamp() * 1000)
+    flat, stopped = flat_after(raw, last_ms)
+    root = write_archive(tmp_path / "probe", flat, E2E_END)
+    unpublished = json.loads((root / "manifest.json").read_text(encoding="utf-8"))["files"]
+    december = archive.Source("fundingRate", "XUSDT", "2022-12").path
+    assert (december in unpublished) == (last.month == 11)
+    tables = {
+        name: inputs_table(tmp_path, name, data, E2E_END, E2E_END)
+        for name, data in (("raw", raw), ("flat", flat), ("stopped", stopped))
+    }
+    ts = tables["flat"]["ts_ns"].to_numpy()
+    before, after = ts <= last_ms * 1_000_000, ts > last_ms * 1_000_000 + labels.HOUR_NS
+    assert before.any() == (last.month == 12) and after.any()
+    for name in inputs.OWN:
+        got = tables["flat"][name].to_numpy()
+        assert np.array_equal(got, tables["stopped"][name].to_numpy(), equal_nan=True), name
+        assert np.array_equal(got[before], tables["raw"][name].to_numpy()[before]), name
+    finite = {n for n in inputs.OWN if np.isfinite(tables["flat"][n].to_numpy()[after]).any()}
+    assert {"vol_28d", "funding"} <= finite
+    assert not finite & {"ret_1h", "ret_28d", "dd_28d", "ru_28d", "aret_24h"}
+
+
+def test_only_the_trailing_run_of_untraded_bars_ends_trading() -> None:
+    columns, _ = planted(days=2)
+    volume = columns["volume"]
+    volume[100:130] = 0.0
+    volume[400:] = 0.0
+    volume[[420, 450]] = np.nan
+    last = inputs.last_bar(columns)
+    assert last == 399
+    got = inputs.untraded(columns, last)
+    for name in inputs.KLINE_COLUMNS:
+        assert np.array_equal(got[name][: last + 1], columns[name][: last + 1], equal_nan=True)
+        assert np.isnan(got[name][last + 1 :]).all()
+    for name in set(columns) - set(inputs.KLINE_COLUMNS):
+        assert got[name] is columns[name]
+    assert inputs.last_bar({"volume": np.array([np.nan, 0.0])}) == -1
 
 
 def test_the_command_refuses_unclean_altered_or_unbounded_labels_and_missing_funding(

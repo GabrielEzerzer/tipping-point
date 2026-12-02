@@ -682,16 +682,19 @@ Timing rule: an input at hour t reads only 5-minute bars that start before t, op
 stamped at or before t (that of the bar starting at t is allowed; its close is not), and the
 long/short ratio and funding rate of the bar before t, t - 5 min. A funding settlement falls on the
 hour and Binance stamps it on the hour or a few milliseconds after, so reading the bar at t would
-make the input depend on those milliseconds. The rule has no exception: every input at hour t reads
-only data before t (with open interest stamped at t as above), and no rule, the end of a coin's
-trading or of its funding series included, looks at a later bar, row or settlement. The tests
-change, blank or delete every later bar and row, through the command on planted archive files as
-well as on bars, and check that no input at t moves. Windows are counted in 5-minute bars (1 h = 12, 6 h = 72, 24 h = 288, 7 d = 2016,
+make the input depend on those milliseconds. The rule has one exception, the end of a coin's
+trading (see Stopped coins): every input at hour t reads only data before t (with open interest
+stamped at t as above), and no other rule, the end of a coin's funding series included, looks at a
+later bar, row or settlement. The end of trading can move an input at t only when the bar before t
+has no positive volume, and then only through whether the coin trades again later in the span; it
+moves that coin's inputs and, through the market means, every coin's `m_*` inputs at t. The tests,
+on bars that all have positive volume, change, blank or delete every later bar and row, through the
+command on planted archive files as well as on bars, and check that no input at t moves. Windows are counted in 5-minute bars (1 h = 12, 6 h = 72, 24 h = 288, 7 d = 2016,
 28 d = 8064) and end just before t, at t for open interest. A rolling value needs at least 5/6 of
 its window present, else it is missing; so does every 28-day mean or median, counting only values
 observed in that bar, not carried into it. r is the 5-minute log return of close. The command
 refuses a span with a funding file missing for a month that starts before the end of the coin's
-last complete bar (see Stopped coins); a month before a late listing counts too.
+last bar with positive volume (see Stopped coins); a month before a late listing counts too.
 
 The rule is about the time the archive stamps on a row, not the time the row could first be read:
 a value stamped at t that Binance published minutes later, or revised afterwards, still enters the
@@ -1542,7 +1545,7 @@ run whose limit is not the default, raised or lowered, records it as `limit` in 
 nothing new apart from `labels_manifest_sha256`. Its labels and archive are bit for bit those the
 code gave before the limit existed, and its inputs table is too unless a funding series has a gap
 longer than the 16-hour cap (see Stopped coins), which now makes `funding` missing where the rate
-was carried before. Every development command still runs with the
+was carried before, or a coin's last bars have no positive volume, which are now read as missing. Every development command still runs with the
 default, so pointed at a held-back archive, labels run or inputs run it refuses it by the checks
 above: the names and manifest of an archive, the span recorded in a labels run, and the time
 bounds in the Parquet metadata of a grid, thresholds or inputs table.
@@ -1550,21 +1553,45 @@ bounds in the Parquet metadata of a grid, thresholds or inputs table.
 **Stopped coins.** A coin that stops trading inside a span is not an error and does not stop the
 run. Its rows after its last complete bar are censored at every horizon, as for any window that
 does not exist, so they are never scored (labels read the windows after t by design; inputs do
-not). The inputs have no rule for a stopped coin: at hour t nothing tells an end of trading from a
-gap that later closes, so the coin's inputs fade out by the ordinary rules, exactly as they do
-during a gap of the same length up to the hour that gap ends. A rolling input goes missing once
-less than 5/6 of its window is present (`vol_1h` within the hour, a 28-day input after days), open
-interest and the long/short ratio after their 12-bar carry, and `funding` 16 hours after the last
-settlement at or before the bar it is read at, with `funding_rel` from then on. The market means
-count a coin only while it has a value. A kline or metrics file recorded as missing (a 404) is
+not). A coin's trading ends at its last bar with positive volume over the whole span the run
+reads. After a delisting, Binance's archive keeps publishing the coin's daily 1-minute klines files
+through the end of the span, every minute at one flat price with zero volume, while its metrics and
+funding files stop; four panel coins (FTMUSDT, LINAUSDT, MKRUSDT and STORJUSDT) have such a tail
+in the test span, and none has one in 2022-2023. The inputs read the close, volume and taker-buy
+share of every bar after the end of trading as missing, as if the archive had stopped publishing
+klines there; open interest, the long/short ratio and funding are read as before. Read as bars, a
+flat tail would give a zero return on every bar, so `ret_*`, `aret_*`, `dd_*` and `ru_28d` would
+stay finite for as long as the tail lasts, the coin's rows would keep those inputs, and the market
+means would average them in with the trading coins' values. A run of zero-volume bars followed by a
+trade, such as a halt, is not an end of trading and is read as before. Deciding that a bar before
+hour t lies in the trailing run reads the bars after t, the one exception to the timing rule above:
+it moves an input at t only when the bar before t has no positive volume, and then moves that
+coin's inputs and every coin's `m_*` inputs, whose means count the coin. The archive cannot tell a
+delisting from a halt until the span ends, but in the market a delisting is public when it happens.
+A halt that lasts to the end of the span is read as an end of trading.
+
+From the end of trading, as for a coin whose archive stops, at hour t nothing tells an end of
+trading from a gap that later closes, so the coin's inputs fade out by the ordinary rules, exactly
+as they do during a gap of the same length up to the hour that gap ends. A rolling input goes
+missing once less than 5/6 of its window is present (`vol_1h` within the hour, a 28-day input after
+days), open interest and the long/short ratio after their 12-bar carry, and `funding` 16 hours after
+the last settlement at or before the bar it is read at, with `funding_rel` from then on. The market
+means count a coin only while it has a value. A kline or metrics file recorded as missing (a 404) is
 skipped as before, wherever it falls. Whether the run is valid is a separate check that changes no
-value: the coin's last complete bar over the whole span the run reads decides which monthly funding
-files it needs, and a funding file recorded as missing stops the run when its month starts before
-the end of that bar, and is ignored when the coin had stopped before the month began. A file that
-is absent and not recorded as missing is refused by the archive check, as before. The long/short
-ratio is read from each metrics file a second time after the archive read has recorded it, and the
-run is refused when that file's sha256 is not the recorded one, or when it reads a metrics file the
-archive read did not record.
+value: the coin's last bar with positive volume over the whole span the run reads decides which
+monthly funding files it needs, and a funding file recorded as missing stops the run when its month
+starts before the end of that bar, and is ignored when the coin had stopped before the month began.
+A file that is absent and not recorded as missing is refused by the archive check, as before. The
+long/short ratio is read from each metrics file a second time after the archive read has recorded
+it, and the run is refused when that file's sha256 is not the recorded one, or when it reads a
+metrics file the archive read did not record.
+
+The labels have no end-of-trading rule: they read a flat tail's bars as complete bars. Its hours are
+censored at every horizon all the same, because the metrics files stop with the delisting: a window
+with an open-interest row missing is not evaluated, so it is not clean, and a day whose 90 days hold
+more than 5% unevaluated windows, from about four and a half days after the last open-interest row,
+has no threshold. The censoring rests on the open interest stopping; a flat tail with open interest
+would have its windows evaluated.
 
 **Prefix check.** `panel.prefix.check(labels_run, inputs_run, dev_labels, dev_inputs)` takes a labels
 and inputs run over a span that reaches past 2023 and the development labels and inputs runs, which
@@ -1786,7 +1813,10 @@ list before the run step. Without a day's klines or metrics, the cascade windows
 not evaluated, so the labels censor each hour whose look-back or horizon reaches them (a klines gap
 also censors the hours whose trailing history holds it), and inputs read from those bars can be
 missing. A missing funding file changes no label, and the inputs run refuses one whose month starts
-before the coin's last bar, so one listed here falls after it. A file that should be there is fixed
+before the end of the coin's last bar with positive volume, so one listed here falls after the coin
+stopped trading. A coin delisted in the test span lists its metrics days and funding months after
+the delisting, but not its klines, which the archive keeps publishing flat and with zero volume;
+the inputs read those bars as missing (see Stopped coins). A file that should be there is fixed
 by removing both whole-span runs (`held-back/labels/<run>` and `held-back/panel-inputs/<run>`) and
 running the data step again, which asks the archive again for every file not on disk.
 
@@ -2013,6 +2043,11 @@ Limits of the test as planned:
 - Every arm is scored on the ladder's common rows, which need every input of every rung, the market
   means included although no arm here reads them. At an hour when fewer than 15 coins have a
   leverage input, its market mean is missing and every coin's row is dropped for every arm.
+- Whether a coin counts toward those 15 at hour t can depend on later bars: a coin whose bar
+  before t has no positive volume counts only if it trades again later in the span (see Stopped
+  coins). Which rows are scored is then decided in part by what happened after t, so the
+  comparison is retrospective on the rows the whole span leaves, not a replay of what was known at
+  each hour.
 - The labels are the cascade proxy described above, built from the archive's bars and open
   interest, not from an exchange's liquidation records.
 - A sequence arm is the mean of three seeds; a classical arm is a single fit.
@@ -2021,3 +2056,25 @@ Limits of the test as planned:
 
 Two development comparisons of sequence models against cascade labels were read before the plan
 was written, both shown above. The plan is the first test of the coin panel on the held-back span.
+
+The plan was rewritten once, after the data step had started. Its first version pinned code whose
+inputs run ended a coin's trading at its last bar with a finite close. The data step fetched the
+archive for the whole span and wrote the whole-span labels run, then refused to build the
+whole-span inputs run: the run demanded funding files for FTMUSDT from 2025-07 to 2026-09, which the
+archive does not publish. FTMUSDT, LINAUSDT, MKRUSDT and STORJUSDT have flat, zero-volume klines
+from their delisting to 2026-09-30, which that code counted as trading. The code now ends a coin's
+trading at its last bar with positive volume and reads the bars after it as missing (see Stopped
+coins); the rewritten plan changes only `code_sha256`, to that code's. Because that rule reads
+later bars, the rows every arm is scored on can depend on whether a coin trades again (see the
+limits above). This happened before the
+run step and before any scoring step read a held-back table. What was seen of the test span is
+the labels run's per-coin log line, which gives the days with a threshold, the range of `b`, the
+windows evaluated and the number of candidates, for every coin. Before it refused, the inputs run
+also printed its per-coin log line for the 17 coins it reached ahead of FTMUSDT, which gives the
+hours without a threshold and the three inputs with the largest share of missing values. To find
+the cause, the archive files were read for FTMUSDT's flat price and the dates its klines, metrics
+and funding files cover, and for the last klines file of each of the six coins whose archive ends
+or goes flat in the span (these four, MATICUSDT and EOSUSDT): its day, its number of rows and its
+volume. No label, score or result was seen. The first whole-span labels run was made by the first
+version's code, so it is deleted and the data step builds it again with the rewritten plan's code;
+the new run prints the same per-coin log lines.
