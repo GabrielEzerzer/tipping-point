@@ -1572,25 +1572,24 @@ From the end of trading, as for a coin whose archive stops, at hour t nothing te
 trading from a gap that later closes, so the coin's inputs fade out by the ordinary rules, exactly
 as they do during a gap of the same length up to the hour that gap ends. A rolling input goes
 missing once less than 5/6 of its window is present (`vol_1h` within the hour, a 28-day input after
-days), open interest and the long/short ratio after their 12-bar carry, and `funding` 16 hours
-after the last settlement at or before the bar it is read at, with `funding_rel` from then on. The
-market means count a coin only while it has a value. A kline or metrics file recorded as missing (a
-404) is skipped as before, wherever it falls. Whether the run is valid is a separate check that
-changes no value: the coin's last bar with positive volume over the whole span the run reads
-decides which monthly funding files it needs, and a funding file recorded as missing stops the run
-when its month starts before the end of that bar, and is ignored when the coin had stopped before
-the month began.
+days), open interest and the long/short ratio after their 12-bar carry, and `funding` 16 hours after
+the last settlement at or before the bar it is read at, with `funding_rel` from then on. The market
+means count a coin only while it has a value. A kline or metrics file recorded as missing (a 404) is
+skipped as before, wherever it falls. Whether the run is valid is a separate check that changes no
+value: the coin's last bar with positive volume over the whole span the run reads decides which
+monthly funding files it needs, and a funding file recorded as missing stops the run when its month
+starts before the end of that bar, and is ignored when the coin had stopped before the month began.
+A file that is absent and not recorded as missing is refused by the archive check, as before. The
+long/short ratio is read from each metrics file a second time after the archive read has recorded
+it, and the run is refused when that file's sha256 is not the recorded one, or when it reads a
+metrics file the archive read did not record.
 
-The labels have no end-of-trading rule: they read a flat tail's bars as complete bars. Its hours
-are censored at every horizon all the same, because the metrics files stop with the delisting: a
-window with an open-interest row missing is not evaluated, so it is not clean, and a day whose 90
-days hold more than 5% unevaluated windows, from about four and a half days after the last
-open-interest row, has no threshold. The censoring rests on the open interest stopping; a flat tail
-with open interest would have its windows evaluated. A file that
-is absent and not recorded as missing is refused by the archive check, as before. The long/short
-ratio is read from each metrics file a second time after the archive read has recorded it, and the
-run is refused when that file's sha256 is not the recorded one, or when it reads a metrics file the
-archive read did not record.
+The labels have no end-of-trading rule: they read a flat tail's bars as complete bars. Its hours are
+censored at every horizon all the same, because the metrics files stop with the delisting: a window
+with an open-interest row missing is not evaluated, so it is not clean, and a day whose 90 days hold
+more than 5% unevaluated windows, from about four and a half days after the last open-interest row,
+has no threshold. The censoring rests on the open interest stopping; a flat tail with open interest
+would have its windows evaluated.
 
 **Prefix check.** `panel.prefix.check(labels_run, inputs_run, dev_labels, dev_inputs)` takes a labels
 and inputs run over a span that reaches past 2023 and the development labels and inputs runs, which
