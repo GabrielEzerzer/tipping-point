@@ -1,6 +1,6 @@
-# Model inputs per coin and UTC hour t of a labels grid (docs/market.md, "Coin panel"). At t an
-# input reads bars starting before t, open interest stamped at or before t, the ratio and funding of
-# bar t - 5 min and the labels run's thresholds of t's day; tests/panel/test_inputs.py checks it.
+# Model inputs per coin and UTC hour t (docs/market.md, "Coin panel"): bars before t, open interest
+# stamped at or before t, the ratio and funding of bar t - 5 min, t's thresholds. Only the end of a
+# coin's trading, its last traded bar, reads later bars, moving its inputs and the m_* means.
 
 from __future__ import annotations
 
@@ -412,7 +412,8 @@ def labels_run(path: Path, *, limit: date = span.HELD_BACK) -> dict[str, Any]:
 
 
 def last_bar(columns: Mapping[str, np.ndarray]) -> int:
-    traded = np.flatnonzero(columns["volume"] > 0)
+    volume = columns["volume"]
+    traded = np.flatnonzero(np.isfinite(volume) & (volume > 0))
     return int(traded[-1]) if traded.size else -1
 
 

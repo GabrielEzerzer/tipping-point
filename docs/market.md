@@ -686,9 +686,10 @@ make the input depend on those milliseconds. The rule has one exception, the end
 trading (see Stopped coins): every input at hour t reads only data before t (with open interest
 stamped at t as above), and no other rule, the end of a coin's funding series included, looks at a
 later bar, row or settlement. The end of trading can move an input at t only when the bar before t
-has no positive volume, and then only through whether the coin trades again later in the span. The
-tests change, blank or delete every later bar and row, through the command on planted archive files
-as well as on bars, and check that no input at t moves. Windows are counted in 5-minute bars (1 h = 12, 6 h = 72, 24 h = 288, 7 d = 2016,
+has no positive volume, and then only through whether the coin trades again later in the span; it
+moves that coin's inputs and, through the market means, every coin's `m_*` inputs at t. The tests,
+on bars that all have positive volume, change, blank or delete every later bar and row, through the
+command on planted archive files as well as on bars, and check that no input at t moves. Windows are counted in 5-minute bars (1 h = 12, 6 h = 72, 24 h = 288, 7 d = 2016,
 28 d = 8064) and end just before t, at t for open interest. A rolling value needs at least 5/6 of
 its window present, else it is missing; so does every 28-day mean or median, counting only values
 observed in that bar, not carried into it. r is the 5-minute log return of close. The command
@@ -1564,7 +1565,8 @@ stay finite for as long as the tail lasts, the coin's rows would keep those inpu
 means would average them in with the trading coins' values. A run of zero-volume bars followed by a
 trade, such as a halt, is not an end of trading and is read as before. Deciding that a bar before
 hour t lies in the trailing run reads the bars after t, the one exception to the timing rule above:
-it moves an input at t only when the bar before t has no positive volume. The archive cannot tell a
+it moves an input at t only when the bar before t has no positive volume, and then moves that
+coin's inputs and every coin's `m_*` inputs, whose means count the coin. The archive cannot tell a
 delisting from a halt until the span ends, but in the market a delisting is public when it happens.
 A halt that lasts to the end of the span is read as an end of trading.
 
@@ -2059,8 +2061,13 @@ from their delisting to 2026-09-30, which that code counted as trading. The code
 trading at its last bar with positive volume and reads the bars after it as missing (see Stopped
 coins); the rewritten plan changes only `code_sha256`, to that code's. This happened before the
 run step and before any scoring step read a held-back table. What was seen of the test span is
-that those four coins have such tails, and the labels run's per-coin log line, which gives the days
-with a threshold, the range of `b`, the windows evaluated and the number of candidates, for every
-coin. Before it refused, the inputs run also printed its per-coin log line for the 17 coins it
-reached ahead of FTMUSDT, which gives the hours without a threshold and the three inputs with the
-largest share of missing values. No label, score or result was seen.
+the labels run's per-coin log line, which gives the days with a threshold, the range of `b`, the
+windows evaluated and the number of candidates, for every coin. Before it refused, the inputs run
+also printed its per-coin log line for the 17 coins it reached ahead of FTMUSDT, which gives the
+hours without a threshold and the three inputs with the largest share of missing values. To find
+the cause, the archive files were read for FTMUSDT's flat price and the dates its klines, metrics
+and funding files cover, and for the last klines file of each of the six coins whose archive ends
+or goes flat in the span (these four, MATICUSDT and EOSUSDT): its day, its number of rows and its
+volume. No label, score or result was seen. The first whole-span labels run was made by the first
+version's code, so it is deleted and the data step builds it again with the rewritten plan's code;
+the new run prints the same per-coin log lines.
