@@ -2043,6 +2043,11 @@ Limits of the test as planned:
 - Every arm is scored on the ladder's common rows, which need every input of every rung, the market
   means included although no arm here reads them. At an hour when fewer than 15 coins have a
   leverage input, its market mean is missing and every coin's row is dropped for every arm.
+- Whether a coin counts toward those 15 at hour t can depend on later bars: a coin whose bar
+  before t has no positive volume counts only if it trades again later in the span (see Stopped
+  coins). Which rows are scored is then decided in part by what happened after t, so the
+  comparison is retrospective on the rows the whole span leaves, not a replay of what was known at
+  each hour.
 - The labels are the cascade proxy described above, built from the archive's bars and open
   interest, not from an exchange's liquidation records.
 - A sequence arm is the mean of three seeds; a classical arm is a single fit.
@@ -2059,7 +2064,9 @@ whole-span inputs run: the run demanded funding files for FTMUSDT from 2025-07 t
 archive does not publish. FTMUSDT, LINAUSDT, MKRUSDT and STORJUSDT have flat, zero-volume klines
 from their delisting to 2026-09-30, which that code counted as trading. The code now ends a coin's
 trading at its last bar with positive volume and reads the bars after it as missing (see Stopped
-coins); the rewritten plan changes only `code_sha256`, to that code's. This happened before the
+coins); the rewritten plan changes only `code_sha256`, to that code's. Because that rule reads
+later bars, the rows every arm is scored on can depend on whether a coin trades again (see the
+limits above). This happened before the
 run step and before any scoring step read a held-back table. What was seen of the test span is
 the labels run's per-coin log line, which gives the days with a threshold, the range of `b`, the
 windows evaluated and the number of candidates, for every coin. Before it refused, the inputs run
