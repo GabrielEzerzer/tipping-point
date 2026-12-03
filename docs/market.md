@@ -1965,8 +1965,8 @@ after the development comparisons above and before any day from 2024-01-01 was o
 rewritten once to pin fixed code, and that version, the first tested plan, ran its one test, which
 was `inconclusive` from the labels alone with no model scored: the short side's cascades were too
 sparse for the bootstrap. The plan in `panel/test.toml` now is the second tested plan, which
-differs from the first only in its side. The record at the end of this section gives each version
-and what was seen before it.
+differs from the first only in its side. Its test was `not supported`. The record at the end of this
+section gives each version, what was seen before it and the result.
 
 The primary pair is `jepa` minus `classical` on variant `full`: the long AUC at 24 hours (`side =
 "long"`, `horizon = 24`), over the eleven calendar quarters from 2024-01-01 to 2026-09-30. The first
@@ -2121,3 +2121,23 @@ from `"long+short"` to `"long"`; its test lists the first in its report under ea
 outcome is the study's held-back result, whatever it is. A later plan, if any, would be described as
 written after two test runs of this span, and listed with both. Both whole-span runs are deleted and
 the data step builds them again, since the run step needs them made by the running commit.
+
+The second tested plan ran its test as run `20261203T151651Z-test` of plan sha256
+`bd2d7374b2ca1c775312b883472fef5c4cca4ed77484b9a774c818b732051a67` at commit `d059f75`, with both
+whole-span runs built again by that commit. It was `not supported`. The support met the rule: 11
+scoreable quarters, 11 supported, and 0.996 of the draws complete (1,992 of 2,000). `jepa` minus
+`classical`, long, 24 hours, was -0.103 (standard error 0.028), with a lower 5% point on complete
+draws of -0.151 and a 95% interval of -0.161 to -0.053; 1 of the 11 quarters was above zero. The
+comparator ranked long cascades better than the JEPA, which the rule has no outcome for. On the
+development span the same difference was -0.083. The mean over quarters of each arm's long AUC at
+24 hours was 0.697 for `classical`, 0.694 for `supervised`, 0.687 for `twin`, 0.615 for
+`classical-vol`, 0.593 for `jepa`, 0.564 for `classic` and 0.483 for `jepa-vol`.
+
+The descriptive rows at 24 hours on the long side: `jepa` minus `twin` -0.094 [-0.145, -0.042],
+`jepa` minus `supervised` -0.101 [-0.146, -0.060], `twin` minus `classical` -0.009 [-0.043,
++0.019], `supervised` minus `classical` -0.002 [-0.032, +0.025], `jepa-vol` minus `classical-vol`
+-0.132 [-0.180, -0.054] and `jepa` minus `classic` +0.029 [-0.023, +0.079], each with its 95%
+interval. The primary pair was -0.069 on the short side and -0.086 on the mean of the two, and
+-0.165 at 6 hours and -0.170 at 1 hour on the long side. The one row with the JEPA above at 1 hour,
+`jepa` minus `supervised` (+0.344 on the short side), reflects the supervised model's 1-hour short
+AUC, 0.437 below the comparator's. The run's `report.md` gives every row.
