@@ -15,7 +15,7 @@ pairs = [
     ["jepa", "classic"],
 ]
 primary = ["jepa", "classical"]
-side = "long+short"
+side = "long"
 horizon = 24
 
 [runs.labels]

@@ -1172,7 +1172,9 @@ The command chooses one configuration for every name and does not say which of t
 model is tested against. That is for the written plan to fix before any held-back day is opened:
 the one input variant of the primary comparison, each arm's configuration as chosen on the
 development span, how a sequence model's seeds are combined, and the one side and horizon it is
-read on, with every other pair named as secondary. `--fixed` exports a configuration named that
+read on, with every other pair named as secondary. The plan as first written fixed all of these
+before any held-back day was opened; its side was later changed once, after its test saw only the
+labels' support (see "The written plan"). `--fixed` exports a configuration named that
 way. The `classic` rung reads columns that neither variant has, so it is a secondary comparison.
 `panel compare` below scores the exported files as pairs.
 
@@ -1393,7 +1395,9 @@ this panel's ranking difference under the block assumption; the decision rule, w
 outcome when block support is weak, is for the written plan (issue #231).
 
 The primary pair, its side and its horizon must be fixed in the study's written plan before any
-held-back day is opened, and the frozen plan pins every arm's configuration. The shipped
+held-back day is opened, and the frozen plan pins every arm's configuration. The plan as first
+written did so; the second tested plan changed its side from `long+short` to `long` after the first
+test saw only the labels' support and scored no model, as recorded under "The written plan". The shipped
 `compare.toml` is the development comparison, without pins: `jepa` against `classical` on `full`,
 `long+short`, 24 h, as a placeholder, with JEPA against its twin and the supervised model, each
 against the classical arm, the `vol` variant, and `classic` as secondary pairs. It is not the frozen
@@ -1955,16 +1959,25 @@ What the checks don't prove:
 - The record of the tests made is the repository history of `panel/test.toml` together with the
   earlier runs each test run's manifest lists, not the data dir alone.
 
-**The written plan.** `panel/test.toml` as committed is the study's one test of whether a JEPA
-finds cascades better than plain statistics of the same inputs. It was written after the
-development comparisons above and before any day from 2024-01-01 was opened.
+**The written plan.** `panel/test.toml` as committed is the study's test of whether a JEPA finds
+long cascades (falls) better than plain statistics of the same inputs. The plan was first written
+after the development comparisons above and before any day from 2024-01-01 was opened. It was
+rewritten once to pin fixed code, and that version, the first tested plan, ran its one test, which
+was `inconclusive` from the labels alone with no model scored: the short side's cascades were too
+sparse for the bootstrap. The plan in `panel/test.toml` now is the second tested plan, which
+differs from the first only in its side. The record at the end of this section gives each version
+and what was seen before it.
 
-The primary pair is `jepa` minus `classical` on variant `full`: the mean of the long and the short
-AUC at 24 hours (`side = "long+short"`, `horizon = 24`), over the eleven calendar quarters from
-2024-01-01 to 2026-09-30. The mean of the two sides is the quantity the configuration rule already
-ranks by, and on the development span its bootstrap standard error for this pair (0.033) was below
-the long side's (0.041) and the short side's (0.061). The long and the short side are reported
-beside it.
+The primary pair is `jepa` minus `classical` on variant `full`: the long AUC at 24 hours (`side =
+"long"`, `horizon = 24`), over the eleven calendar quarters from 2024-01-01 to 2026-09-30. The first
+tested plan read the mean of the long and the short AUC (`side = "long+short"`), the quantity the
+configuration rule ranks by, since on the development span its bootstrap standard error for this
+pair (0.033) was below the long side's (0.041) and the short side's (0.061). Every arm's
+configuration is still the one chosen by that mean, not by the long side alone. On the development
+span with `fresh`, `jepa` minus `classical` was -0.083 on the long side, -0.127 on the mean and
+-0.171 on the short side, so the long side, chosen for its support, is also the side on which the
+JEPA did least badly there, and its standard error was larger than the mean's. The short side and
+the mean of the two are reported beside the primary as descriptive rows.
 
 Every arm's configuration is the one the rule above chose on the development span, from the
 sequence run trained with `target = "fresh"` and from the classical run, and is pinned in the plan:
@@ -1987,39 +2000,45 @@ run.
 The decision rule reads the lower 5% bootstrap point of the primary difference on complete draws
 (`bound = "q05"`, `draws = "complete"`), a one-sided reading at 5%. The support thresholds are
 `min_quarters = 8`, `min_complete = 0.5`, `min_blocks = 3` and `min_supported = 6`: at least 8 of
-the 11 quarters scoreable on both sides, at least half the draws complete, and at least 6 quarters
-with a positive in 3 or more of their 14-day blocks on both sides. They were set from the
-development span's labels, with no score: at 24 hours its eight quarters hold 402 to 3090 long
-positives and 48 to 600 short ones, the short side's positives sit in as few as 2 of a quarter's 7
-blocks, 7 of the 8 quarters have a positive in 3 or more blocks on both sides, and 0.89 of the draws
-are complete. The thresholds sit below those levels because the test span's support is not known.
+the 11 quarters scoreable on the plan's side, at least half the draws complete, and at least 6
+quarters with a positive in 3 or more of their 14-day blocks on that side. They were set for the
+plan as first written, on both sides, from the development span's labels, with no score: at 24 hours
+its eight quarters hold 402 to 3090 long positives and 48 to 600 short ones, the short side's
+positives sit in as few as 2 of a quarter's 7 blocks, 7 of the 8 quarters have a positive in 3 or
+more blocks on both sides, and 0.89 of the draws are complete. The thresholds sit below those levels
+because the test span's support was not known. The second tested plan keeps them unchanged. Its side
+was chosen knowing the first test's support table, in which every quarter of the test span has a
+long positive in 4 or more of its 7 blocks, so the long side was expected to meet them.
 
 The three outcomes mean:
 
-- `supported`: the frozen JEPA with its probe ranked cascades above the window comparator on the
-  test span. It does not show that pretraining is the cause, and no row here isolates that: the
-  JEPA and the twin are read through different readouts.
+- `supported`: the frozen JEPA with its probe ranked long cascades (falls) above the window
+  comparator on the test span. It says nothing about squeezes, which have no decision. It does not
+  show that pretraining is the cause, and no row here isolates that: the JEPA and the twin are read
+  through different readouts.
 - `not supported`: the lower bound is not above zero, so the test does not show this frozen JEPA,
   fitted by the settings that failed the label-free check on the development folds and scored under
-  the decision recorded in issue #233, ranking above the window comparator. The estimate itself can
-  still be positive. It is a statement about this model and these inputs, not about JEPAs in
-  general, and the rule has no outcome for the comparator being better.
+  the decision recorded in issue #233, ranking long cascades above the window comparator. The
+  estimate itself can still be positive. It is a statement about this model and these inputs, not
+  about JEPAs in general, and the rule has no outcome for the comparator being better.
 - `inconclusive`: the test span's labels, on the rows that have every input, did not meet the
   support thresholds, and nothing was scored.
 
 The other pairs are descriptive. They have no outcome and no threshold, and their roles are fixed
-here: `jepa` minus `twin` is the trained encoder read through `last` against its untrained copy
-read through `means`, each the rule's choice, so it compares the two pipelines and does not isolate
-what pretraining adds; `twin` minus `classical` is the untrained encoder against the comparator;
+here: `jepa` minus `twin` is the trained encoder read through `last` against its untrained copy read
+through `means`, each the rule's choice, so it compares the two pipelines and does not isolate what
+pretraining adds; `twin` minus `classical` is the untrained encoder against the comparator;
 `supervised` minus `classical` is the same encoder trained on the labels against the comparator;
 `jepa` minus `supervised` is the pretrained pipeline against label training; `jepa-vol` minus
 `classical-vol` is the primary question on price and volatility inputs alone; `jepa` minus `classic`
 compares with the classic early-warning indicators and is not like for like, since the JEPA reads
-more inputs. The primary pair is also reported on the long and the short side alone. The report
-prints the complete-draws row for the primary only;
-for the other rows the same statistics are the `_complete` columns of `comparisons.parquet`. The
-support is computed at 24 hours only, so a 6-hour or 1-hour row has no support record: it is read
-with its own `complete_draws` and `folds` columns, and the `any` rows are kept for the record.
+more inputs. The primary pair is also reported on the short side and on the mean of the two. The
+report prints the complete-draws row for the primary only; for the other rows the same statistics
+are the `_complete` columns of `comparisons.parquet`. The support is computed on the plan's side
+(`long`) at 24 hours only, so the 24-hour `short`, `long+short` and `any` rows and every 6-hour or
+1-hour row have no support record in this run: each is read with its own `complete_draws` and
+`folds` columns, and the `any` rows are kept for the record. The first test's `support.json` holds
+the 24-hour short-side counts on the same span.
 
 Limits of the test as planned:
 
@@ -2029,11 +2048,16 @@ Limits of the test as planned:
   and gives a quarter's last, shorter block the same weight as a full one. In a quarter whose
   positives sit in one block, the positives do not vary from draw to draw; only the negatives do.
 - Reading complete draws conditions the bootstrap on every scoreable quarter keeping both classes
-  on both sides. Up to half the draws can be dropped, and the draws kept are those that hit the
-  blocks holding the sparse side's positives, which can narrow the interval. The thresholds still
-  admit a scoreable quarter whose positives sit in a single block.
-- Quarters weigh equally whatever their number of cascades, and the two sides weigh equally
-  although the short side has far fewer.
+  on the plan's side. Up to half the draws can be dropped, and the draws kept are those that hit
+  the blocks holding the positives, which can narrow the interval. The thresholds still admit a
+  scoreable quarter whose positives sit in a single block.
+- Quarters weigh equally whatever their number of cascades.
+- The primary reads the long side only, a side picked after the first test found the short side's
+  support too thin, while the configurations were chosen by the mean of both sides. The short side,
+  the one with fewer cascades, has no decision; its rows are descriptive. At 24 hours the
+  `long+short` row read 0.434 of its draws complete in the first test's support, and the short row
+  about as few, so their complete-draws statistics keep fewer than half the draws and are
+  conditioned more strongly than the rule's floor of half allows for the primary.
 - The AUC is pooled across coins inside a quarter, so part of what it ranks is which coins cascade
   more.
 - The models, and the mean and standard deviation each input is scaled by, are fitted once on 2022
@@ -2055,26 +2079,45 @@ Limits of the test as planned:
   the missing files by coin.
 
 Two development comparisons of sequence models against cascade labels were read before the plan
-was written, both shown above. The plan is the first test of the coin panel on the held-back span.
+was first written, both shown above. The first tested plan's test was the first test of the coin
+panel on the held-back span; the second tested plan's is the second.
 
-The plan was rewritten once, after the data step had started. Its first version pinned code whose
-inputs run ended a coin's trading at its last bar with a finite close. The data step fetched the
-archive for the whole span and wrote the whole-span labels run, then refused to build the
-whole-span inputs run: the run demanded funding files for FTMUSDT from 2025-07 to 2026-09, which the
-archive does not publish. FTMUSDT, LINAUSDT, MKRUSDT and STORJUSDT have flat, zero-volume klines
-from their delisting to 2026-09-30, which that code counted as trading. The code now ends a coin's
-trading at its last bar with positive volume and reads the bars after it as missing (see Stopped
-coins); the rewritten plan changes only `code_sha256`, to that code's. Because that rule reads
-later bars, the rows every arm is scored on can depend on whether a coin trades again (see the
-limits above). This happened before the
-run step and before any scoring step read a held-back table. What was seen of the test span is
-the labels run's per-coin log line, which gives the days with a threshold, the range of `b`, the
-windows evaluated and the number of candidates, for every coin. Before it refused, the inputs run
-also printed its per-coin log line for the 17 coins it reached ahead of FTMUSDT, which gives the
-hours without a threshold and the three inputs with the largest share of missing values. To find
-the cause, the archive files were read for FTMUSDT's flat price and the dates its klines, metrics
-and funding files cover, and for the last klines file of each of the six coins whose archive ends
-or goes flat in the span (these four, MATICUSDT and EOSUSDT): its day, its number of rows and its
-volume. No label, score or result was seen. The first whole-span labels run was made by the first
-version's code, so it is deleted and the data step builds it again with the rewritten plan's code;
-the new run prints the same per-coin log lines.
+The plan as first written was rewritten once before any test, after the data step had started. It
+pinned code whose inputs run ended a coin's trading at its last bar with a finite close. The data
+step fetched the archive for the whole span and wrote the whole-span labels run, then refused to
+build the whole-span inputs run: the run demanded funding files for FTMUSDT from 2025-07 to 2026-09,
+which the archive does not publish. FTMUSDT, LINAUSDT, MKRUSDT and STORJUSDT have flat, zero-volume
+klines from their delisting to 2026-09-30, which that code counted as trading. The code now ends a
+coin's trading at its last bar with positive volume and reads the bars after it as missing (see
+Stopped coins); the rewritten plan changes only `code_sha256`, to that code's. Because that rule
+reads later bars, the rows every arm is scored on can depend on whether a coin trades again (see the
+limits above). This happened before the run step and before any scoring step read a held-back table.
+What was seen of the test span is the labels run's per-coin log line, which gives the days with a
+threshold, the range of `b`, the windows evaluated and the number of candidates, for every coin.
+Before it refused, the inputs run also printed its per-coin log line for the 17 coins it reached
+ahead of FTMUSDT, which gives the hours without a threshold and the three inputs with the largest
+share of missing values. To find the cause, the archive files were read for FTMUSDT's flat price and
+the dates its klines, metrics and funding files cover, and for the last klines file of each of the
+six coins whose archive ends or goes flat in the span (these four, MATICUSDT and EOSUSDT): its day,
+its number of rows and its volume. No label, score or result was seen. The first whole-span labels
+run was made by the code the plan was first written with, so it was deleted and the data step built
+it again with the rewritten plan's code; the new run printed the same per-coin log lines, and its
+inputs run printed them for every coin.
+
+The rewritten plan, the first tested plan, ran its test as run `20261202T233307Z-test` of plan
+sha256 `9ef9752c8f610b8edb1bd4427ff423fee4d1cc31d0132595b88254bd10f43d51` at commit `23721d8`. It
+was `inconclusive`. Its support had 11 scoreable quarters and 7 supported, against the rule's 8 and
+6, but a share of complete draws of 0.434 (868 of 2000), below 0.5. The short side holds 1,301
+positives on the rows the test would score, against 14,767 long ones, and in four quarters its
+positives sit in only one or two of seven blocks, so most draws leave some quarter without a short
+positive. Nothing was scored: the run read the labels and which rows have every input, wrote the
+support, the decision and the report, and stopped. What was seen of the test span is the run's
+`report.md` and `support.json` (`decision.json` repeats the support), the run step's two log lines
+giving the outcome and its cause, and the data step's per-coin log lines: the support table by
+quarter (rows, long and short positives and the blocks holding them), the rows dropped by each
+condition, which only `support.json` gives, and the missing archive files by coin. No score, model
+output or comparison was seen. The second tested plan was written from that and changes only `side`,
+from `"long+short"` to `"long"`; its test lists the first in its report under earlier test runs. Its
+outcome is the study's held-back result, whatever it is. A later plan, if any, would be described as
+written after two test runs of this span, and listed with both. Both whole-span runs are deleted and
+the data step builds them again, since the run step needs them made by the running commit.
