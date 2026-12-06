@@ -9,7 +9,6 @@ PACK = Path(__file__).resolve().parent.parent
 CONFIG = PACK / "sgconfig.yml"
 AST_GREP_MISSING = ("ast-grep is not on PATH. Install it with `uv tool install ast-grep-cli==0.51.1` "
                     "or `pip install ast-grep-cli==0.51.1`, then rerun the tests.")
-GIT_MISSING = "git is not on PATH. Install Git and add its folder to PATH, then rerun the tests."
 
 
 def tool(name, missing):
@@ -39,12 +38,3 @@ def scan_matches(files):
     if proc.returncode not in (0, 1):
         raise AssertionError(proc.stderr)
     return json.loads(proc.stdout)
-
-
-def scan(files):
-    found = set()
-    for match in scan_matches(files):
-        rule = match["ruleId"].rsplit("-", 1)[0]
-        found.add((match["file"].replace("\\", "/").removeprefix("./"), match["range"]["start"]["line"] + 1, rule))
-    return found
-
