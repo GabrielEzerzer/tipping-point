@@ -1,13 +1,19 @@
 # Tests for tipping-point-held-back.yml: only panel/heldback.py and tests pass a limit to the held-back
 # refusals and data stages; elsewhere a limit is only forwarded from a parameter defaulting to HELD_BACK.
+import importlib.util
+import shutil
 import subprocess
 import unittest
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
 
-import test_rules
-from test_rules import PACK, scan_matches
-
-setUpModule = test_rules.setUpModule
-REPO = PACK.parent.parent
+RATCHET = Path(__file__).resolve().parent.parent / "ratchet"
+loader = SourceFileLoader("ratchet", str(RATCHET))
+ratchet = importlib.util.module_from_spec(importlib.util.spec_from_loader("ratchet", loader))
+loader.exec_module(ratchet)
+AST_GREP = shutil.which("ast-grep")
+NEEDS_AST_GREP = unittest.skipUnless(AST_GREP, "ast-grep is not on PATH; install it with `pip install ast-grep-cli==0.51.1`")
+REPO = ratchet.PACK.parent.parent
 PANEL = "python/tipping_point/src/tipping_point/panel"
 RULES = ("tp-held-back-limit", "tp-held-back-limit-default")
 
@@ -74,13 +80,11 @@ def carried(x, limit: int = 12):
 
 
 def hits(files):
-    found = set()
-    for match in scan_matches(files):
-        if match["ruleId"] in RULES:
-            found.add((match["file"].replace("\\", "/").removeprefix("./"), match["range"]["start"]["line"] + 1, match["ruleId"]))
-    return found
+    found = ratchet.rule_findings(AST_GREP, {path: (text, set(range(1, text.count("\n") + 2))) for path, text in files.items()})
+    return {(path, line, rule) for path, line, reason in found if (rule := reason.split(":")[0]) in RULES}
 
 
+@NEEDS_AST_GREP
 class HeldBackLimit(unittest.TestCase):
     def test_a_development_module_passing_a_limit_is_refused(self):
         found = hits({f"{PANEL}/ladder.py": PASSING, "harness/panel_tool.py": PASSING})
@@ -141,12 +145,9 @@ class HeldBackLimit(unittest.TestCase):
         })
 
     def test_the_repository_passes(self):
-        proc = subprocess.run(
-            ["ast-grep", "scan", "-c", str(PACK / "sgconfig.yml"), "--json=compact", "python", "harness", "notebooks"],
-            cwd=REPO, capture_output=True, text=True, encoding="utf-8",
-        )
-        self.assertIn(proc.returncode, (0, 1), proc.stderr)
-        self.assertNotIn('"ruleId":"tp-held-back-limit', proc.stdout)
+        tracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--", "python/*.py", "harness/*.py", "notebooks/*.py"],
+                                 capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual(hits({path: (REPO / path).read_text(encoding="utf-8") for path in tracked}), set())
 
 
 if __name__ == "__main__":
