@@ -1,16 +1,16 @@
 # Tests for tipping-point-held-back.yml: only panel/heldback.py and tests pass a limit to the held-back
 # refusals and data stages; elsewhere a limit is only forwarded from a parameter defaulting to HELD_BACK.
-import importlib.util
 import shutil
 import subprocess
+import types
 import unittest
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
 RATCHET = Path(__file__).resolve().parent.parent / "ratchet"
-loader = SourceFileLoader("ratchet", str(RATCHET))
-ratchet = importlib.util.module_from_spec(importlib.util.spec_from_loader("ratchet", loader))
-loader.exec_module(ratchet)
+ratchet = types.ModuleType("ratchet")
+ratchet.__file__ = str(RATCHET)
+SourceFileLoader("ratchet", str(RATCHET)).exec_module(ratchet)
 AST_GREP = shutil.which("ast-grep")
 NEEDS_AST_GREP = unittest.skipUnless(AST_GREP, "ast-grep is not on PATH; install it with `pip install ast-grep-cli==0.51.1`")
 REPO = ratchet.PACK.parent.parent

@@ -1,16 +1,16 @@
 # Tests for tipping-point-layers.yml: each import and layer rule fires on a bad sample and not on a good one.
-import importlib.util
 import re
 import shutil
 import subprocess
+import types
 import unittest
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
 RATCHET = Path(__file__).resolve().parent.parent / "ratchet"
-loader = SourceFileLoader("ratchet", str(RATCHET))
-ratchet = importlib.util.module_from_spec(importlib.util.spec_from_loader("ratchet", loader))
-loader.exec_module(ratchet)
+ratchet = types.ModuleType("ratchet")
+ratchet.__file__ = str(RATCHET)
+SourceFileLoader("ratchet", str(RATCHET)).exec_module(ratchet)
 AST_GREP = shutil.which("ast-grep")
 NEEDS_AST_GREP = unittest.skipUnless(AST_GREP, "ast-grep is not on PATH; install it with `pip install ast-grep-cli==0.51.1`")
 REPO = ratchet.PACK.parent.parent
