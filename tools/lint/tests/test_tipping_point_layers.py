@@ -1,27 +1,30 @@
 # Tests for tipping-point-layers.yml: each import and layer rule fires on a bad sample and not on a good one.
 import re
+import shutil
 import subprocess
+import types
 import unittest
+from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
-import test_rules
-from test_rules import PACK, scan_matches
-
-setUpModule = test_rules.setUpModule
-REPO = PACK.parent.parent
-RULES = PACK / "rules" / "tipping-point-layers.yml"
+RATCHET = Path(__file__).resolve().parent.parent / "ratchet"
+ratchet = types.ModuleType("ratchet")
+ratchet.__file__ = str(RATCHET)
+SourceFileLoader("ratchet", str(RATCHET)).exec_module(ratchet)
+AST_GREP = shutil.which("ast-grep")
+NEEDS_AST_GREP = unittest.skipUnless(AST_GREP, "ast-grep is not on PATH; install it with `pip install ast-grep-cli==0.51.1`")
+REPO = ratchet.PACK.parent.parent
+RULES = ratchet.PACK / "rules" / "tipping-point-layers.yml"
 SRC = "python/tipping_point/src/tipping_point"
 TOOL_DIRS = {"harness", "harness/engine-harness/tests", "notebooks", "python/tipping_point/tests/fixtures"}
 
 
 def layer_hits(files):
-    found = set()
-    for match in scan_matches(files):
-        if match["ruleId"].startswith("tp-"):
-            found.add((match["file"].replace("\\", "/").removeprefix("./"), match["range"]["start"]["line"] + 1, match["ruleId"]))
-    return found
+    found = ratchet.rule_findings(AST_GREP, {path: (text, set(range(1, text.count("\n") + 2))) for path, text in files.items()})
+    return {(path, line, rule) for path, line, reason in found if (rule := reason.split(":")[0]).startswith("tp-")}
 
 
+@NEEDS_AST_GREP
 class PythonLayers(unittest.TestCase):
     def assert_hits(self, files, expected):
         self.assertEqual(layer_hits(files), expected)
@@ -112,6 +115,7 @@ class PythonLayers(unittest.TestCase):
         }, {(f"{SRC}/jepa/train.py", line, "tp-library-no-tools") for line in range(1, 9)})
 
 
+@NEEDS_AST_GREP
 class RustLayers(unittest.TestCase):
     BAD = "\n".join([
         "use std::fs;",
