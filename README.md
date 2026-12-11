@@ -1,14 +1,14 @@
 ﻿# Tipping Point
 
-Can a self-supervised world model warn of a market's volatility-regime shifts earlier and more
-reliably than the classic early-warning indicators? Tipping Point trains a JEPA (joint-embedding
-predictive architecture) on the order books of the BTC and ETH perpetual futures and tests warnings
-read from its latents against rolling variance, autocorrelation and skewness.
+Can a self-supervised world model warn of a tipping point earlier and more reliably than classical
+statistics? Tipping Point trains JEPAs (joint-embedding predictive architectures) and tests warnings
+read from their latents against classical early-warning statistics: on the 2D Ising model, and on a
+held-back test on 30 crypto perpetual futures, where the event is a liquidation cascade.
 
-A market has no ground truth for what a model should learn, so the method is first checked on the
-2D Ising model, whose critical temperature and exponents are known exactly. A signal that claims to
-track the Ising transition must change with lattice size as finite-size scaling predicts. The
-market experiment is the claim; the Ising experiments are the supporting evidence.
+The Ising model's critical temperature and exponents are known exactly, so a signal that claims to
+track its transition must change with lattice size as finite-size scaling predicts. A market has no
+such ground truth; there the JEPA is compared with a logistic on plain statistics of the same
+inputs, on days that were held back until its plan was written.
 
 ## Results
 
@@ -16,8 +16,10 @@ market experiment is the claim; the Ising experiments are the supporting evidenc
 |---|---|---|---|
 | ising-ews-v1 | Classic indicators of the magnetisation \|m\| on a slow cooling ramp: do they warn of the transition and obey finite-size scaling? | All five hypotheses pass. | [results](docs/results.md#ising-ews-v1-the-classic-baseline) |
 | ising-latent-v1 | The same indicators read from a JEPA's latents, and whether the trained model beats its untrained twin. | Four of five judged rows pass. The one that fails: the variance of the trained models' leading latent component mostly does not rise before the transition. | [results](docs/results.md#ising-latent-v1-the-latent-experiment) |
-| market-ews-v1 | Classic indicators of 1-minute returns before volatility-regime shifts in BTC and ETH perpetuals. | Pre-registered; frozen before scoring; not yet scored. | [market-ews-v1.toml](paper/prereg/market-ews-v1.toml), tag `prereg/market-ews-v1` |
-| market-latent-v1 | Warnings read from the market JEPA's latents, against the classic indicators and the untrained twins. | Pre-registered; frozen before scoring; not yet scored. | [market-latent-v1.toml](paper/prereg/market-latent-v1.toml), tag `prereg/market-latent-v1` |
+| coin panel held-back test | A frozen JEPA, read through a logistic probe, against a logistic on plain statistics of the same hourly inputs: which ranks the hours before long liquidation cascades on 30 Binance USDT perpetuals better, from 2024-01-01 to 2026-09-30? | Not supported. JEPA minus comparator, long AUC at 24 hours: -0.103, 95% interval -0.161 to -0.053; the comparator ranked long cascades better. | [results](docs/results.md#coin-panel-held-back-test) |
+
+The first market design (market-ews-v1 and market-latent-v1) was run, failed and was replaced by
+the coin panel's held-back test, whose result is in the table.
 
 ![The five judged exponents against their exact values, and the eps_L at which the rolling variance of |m| peaks at each L](paper/figures/ising-ews-v1.png)
 
@@ -33,39 +35,48 @@ component follows |m| and the exact slope 7/4; the trained models' does not.
 
 **Data.** The Ising data come from a GPU simulator of the 2D Ising model (checkerboard Metropolis)
 at lattice sizes L = 16, 32 and 64: slow cooling ramps through the critical temperature Tc,
-fixed-temperature null runs above it, and quasi-static staircases. The market data are Bybit's
-public order-book archive for the BTCUSDT and ETHUSDT linear perpetuals, reduced to 1-second book
-features, and Binance's public 1-minute klines, 5-minute metrics and funding rates, which the labels
-read. See [docs/ising.md](docs/ising.md), [docs/market.md](docs/market.md) and
-[docs/engine.md](docs/engine.md).
+fixed-temperature null runs above it, and quasi-static staircases. The market data are Binance's
+public USD-M archive for 30 USDT perpetuals: 5-minute klines, the metrics files' open interest and
+long/short account ratio, and funding rates, reduced to one row of inputs per coin per hour (price,
+volatility, taker flow and leverage). 2022 and 2023 are the development span; every day from
+2024-01-01 is held back for the test. See [docs/ising.md](docs/ising.md),
+[docs/market.md](docs/market.md#coin-panel) and [docs/engine.md](docs/engine.md).
 
 **Model.** A JEPA has an encoder that maps an input to a latent vector and a predictor that
 predicts the latent of a hidden part of the input, as a slowly updated copy of the encoder (the
 target encoder) computes it. The loss lives in latent space, with variance and covariance terms
-against collapse. On Ising the input is a lattice frame; on the market it is one minute of book
-features, and a causal predictor reads past minutes' latents to predict the coming minutes'. Every trained model keeps its untrained
-twin (the same network at step 0), which goes through every test: a random local encoder already
-inherits some of the physics, so learning is claimed only as a margin over the twin.
+against collapse. On Ising the input is a lattice frame. On the market it is the last 336 hourly
+rows of a coin's inputs, cut into 4-hour patches, and the JEPA predicts the target encoder's tokens
+of the next 24 hours. Every trained model keeps its untrained twin (the same network at step 0),
+which goes through every test: a random local encoder already inherits some of the physics, so
+learning is claimed only as a margin over the twin.
 
 **Labels.** On Ising the event is the transition itself, at the known Tc, and temperature is
-measured as the scaled distance eps_L = L (T - Tc) / Tc. On the market a two-state hidden Markov
-model of deseasonalised 5-minute realised variance, refitted weekly and read only from past data,
-marks high- and low-volatility regimes. An event is a high-volatility episode that follows a calm
-window; controls are calm windows with no event nearby. The labelling rule was frozen before any
-day of the test span was labelled.
+measured as the scaled distance eps_L = L (T - Tc) / Tc. No free source holds the market's
+liquidations, so a long cascade is inferred from a 30-minute window of 5-minute bars: open interest
+falls and the price falls, each by a multiple of the standard deviation of its 30-minute changes
+over the 90 days before that day, taker flow leans the same way, and volume reaches three times its
+28-day median. A row, one coin at one hour, is positive when a long cascade begins in the next 1, 6
+or 24 hours.
 
 **Warning indicators.** The classic indicators are the rolling variance, lag-1 autocorrelation and
-skewness of a series, and the trend of each over a window. On Ising the series is |m|; on the
-market it is the 1-minute returns. The latent indicators apply the same statistics to the JEPA's
-surprise (its prediction error) and to the leading principal components of its latent.
+skewness of a series, and the trend of each over a window. On Ising the series is |m|, and the
+latent indicators apply the same statistics to the JEPA's surprise (its prediction error) and to the
+leading principal components of its latent. On the market a logistic probe reads the JEPA's latent.
+Its comparator, the window comparator, is the same logistic on plain statistics (the last row, and
+means and standard deviations over the last 24, 72 and 336 hours) of the same window of the same
+inputs. A logistic on the trends of the rolling variance and lag-1 autocorrelation of returns, with
+the volatility inputs, stands for the classic indicators.
 
 **Scoring.** A warning is scored by the AUC of an indicator's trend before events against the same
 trend on null or control segments, with bootstrap confidence intervals and surrogate tests. On
 Ising the indicators must also obey finite-size scaling: static exponents at Tc against the exact
-ones, and a peak position that scales as 1/nu = 1. The market tests add a floor from a
-volatility-clustering (GARCH) process with no critical dynamics. The scorer logs every evaluated
-cell and counts it against the trial budget the pre-registration fixes. See
-[docs/preregistration.md](docs/preregistration.md).
+ones, and a peak position that scales as 1/nu = 1. The scorer logs every evaluated cell and counts
+it against the trial budget the pre-registration fixes. See
+[docs/preregistration.md](docs/preregistration.md). The market test reads the AUC in each of the
+eleven calendar quarters of the held-back span and averages them, with a bootstrap of 14-day blocks
+within quarters. Its outcome is `supported` only when the lower 5% bootstrap point of the JEPA minus
+the window comparator, long AUC at 24 hours, is above zero.
 
 ## Pre-registration
 
@@ -87,9 +98,13 @@ declared beforehand.
 | [market-ews-v1.toml](paper/prereg/market-ews-v1.toml) | `prereg/market-ews-v1` | the classic market test: two hypotheses on 1-minute returns |
 | [market-latent-v1.toml](paper/prereg/market-latent-v1.toml) | `prereg/market-latent-v1` | the market latent test: the pinned checkpoints, their twins and four latent pairs |
 
-Both market tests are frozen and neither is scored yet. The scorer refuses to score either on a
-day of the confirmatory span unless both are frozen. The templates the files start from sit beside
-them.
+The templates the files start from sit beside them. The first market design was run, failed and
+was replaced by the coin panel's held-back test, whose result is under [Results](#results). That
+test is fixed by its written plan,
+[`panel/test.toml`](python/tipping_point/src/tipping_point/panel/test.toml), which pins the code,
+the development runs, every arm's configuration and models, and the decision rule;
+[docs/market.md](docs/market.md#coin-panel) records each version of the plan and what was seen
+before it.
 
 Some frozen files point to a README section by name, such as "README: Which stream a run draws".
 Those sections now live in [`docs/`](docs/): that one is in
@@ -128,47 +143,48 @@ uv run python harness/latent_data_dir.py --prereg paper/prereg/ising-latent-v1.t
 uv run python harness/ising_experiment.py --prereg paper/prereg/ising-latent-v1.toml --data-dir <new data dir>
 ```
 
-**Market.** The labels and book features need the raw exchange data, which each reader downloads;
-the commands below fetch it from the exchanges' public archives. The market tests are not yet
-scored.
+**Coin panel.** The labels and inputs need Binance's raw archive, which each reader downloads with
+the commands below. The sequence models train as Kaggle CPU kernels
+(`notebooks/kaggle_panel_sequence.py`). `panel test` reads only the runs and models its plan pins by
+sha256, which are not committed; its data step fetches the held-back days itself.
 
 ```sh
-uv run python -m tipping_point.market fetch --start 2022-07-01 --end 2026-09-30
-uv run --locked --exact python -m tipping_point.market labels --prereg paper/prereg/market-labels-v1.toml   # span and parameters from the file
-uv run python -m tipping_point.market book --range training
+uv run python -m tipping_point.panel fetch
+uv run python -m tipping_point.panel labels
+uv run python -m tipping_point.panel inputs --labels <labels run id>
+uv run python -m tipping_point.panel test data
+uv run python -m tipping_point.panel test run
 ```
 
 ## Feature map
 
 In pipeline order. Paths are relative to `python/tipping_point/src/tipping_point/` unless they start
-with `engine/`, `harness/` or `notebooks/`.
+with `harness/` or `notebooks/`.
 
 | step | feature | command | code |
 |---|---|---|---|
-| get the data | Fetch Binance archives | `uv run python -m tipping_point.market fetch --start <day> --end <day>` | `market/archive.py` |
-| get the data | Import an archive day | `cargo run --release -p engine --bin store -- import <archive>` | `engine/src/store/` |
 | get the data | Ising pilot and tau_c fit | `uv run python -m tipping_point.ising pilot --L 16` then `ising tauc <run dir> ...` | `ising/` |
 | get the data | Ising runs: staircase, ramp, null | `uv run python -m tipping_point.ising ramp --L 16 --x 0.02 --pilot <pilot.json>` | `ising/` |
 | get the data | Run a plan on Kaggle GPUs | `uv run python notebooks/kaggle_ising_runs.py --write-kernel <plan> <dir>` | `notebooks/` |
-| build book features | Book feature range | `uv run python -m tipping_point.market book --range training` | `market/book.py` |
-| build book features | Reduce one book day | `uv run python -m tipping_point.book <samples.parquet>` | `book/` |
-| build book features | Assemble book ranges | `uv run python harness/book_assemble.py --out <dir> --commit <sha> <source dir>` | `harness/book_assemble.py` |
+| get the data | Fetch the coin panel's archive | `uv run python -m tipping_point.panel fetch` | `panel/fetch.py` |
+| label events | Cascade labels | `uv run python -m tipping_point.panel labels` | `panel/labels.py` |
+| build inputs | Hourly inputs | `uv run python -m tipping_point.panel inputs --labels <run id>` | `panel/inputs.py` |
 | train a model | Train an Ising JEPA | `uv run python -m tipping_point.jepa train --L 16 32 --train-seeds 101 102 --val-seed 103 --seed 1 --pilot <pilot.json>` | `jepa/` |
-| train a model | Market JEPA pilot | `uv run python harness/m4_pilot.py train --asset btc --size S --data <dir> --out <dir>` | `harness/m4_pilot.py`, `jepa/minutes.py` |
-| train a model | Market JEPA primaries | `uv run python harness/m8_primaries.py train --asset btc --seed 101 --data <dir> --out <dir>` | `harness/m8_primaries.py` |
+| train a model | Panel JEPA, twin and supervised model | `uv run python -m tipping_point.panel sequence --inputs <run id>` | `panel/sequence.py`, `panel/encoder.py` |
+| train a model | Panel models as Kaggle kernels | `uv run python notebooks/kaggle_panel_sequence.py write --commit <40 hex> --out <dir>` | `notebooks/kaggle_panel_sequence.py` |
 | extract latents | Extract latents | `uv run python -m tipping_point.jepa extract <checkpoint> <run dir>` | `jepa/extract.py` |
-| extract latents | Extract market latents | `uv run python -m tipping_point.jepa.market_extract run --pins <pins.json> --primaries <dir> --data <dir> --span exploratory --out <dir>` | `jepa/market_extract.py` |
 | extract latents | Probe a training | `uv run python -m tipping_point.jepa probe <training dir> --fit <run dir>` | `jepa/probes.py` |
-| label events | Regime labels | `uv run python -m tipping_point.market labels --start <day> --end <day>` | `market/` |
-| label events | Cascade candidates | `uv run python -m tipping_point.market cascade --start <day> --end <day>` | `market/cascade.py` |
-| label events | Labels reports and GARCH floor | `uv run python -m tipping_point.market reports --run <labels run>` | `market/reports.py`, `harness/market_floor.py` |
 | score a test | Freeze a pre-registration | `uv run python -m tipping_point.ews prereg freeze <id>` | `ews/prereg.py` |
 | score a test | Score a classic pre-registration | `uv run python -m tipping_point.ews score --prereg <file>` | `ews/` |
 | score a test | Score a latent experiment | `uv run python harness/ising_experiment.py --prereg <file>` | `harness/ising_experiment.py` |
+| score a test | Classical comparators | `uv run python -m tipping_point.panel classical --inputs <run id>` | `panel/classical.py` |
+| score a test | Held-back test | `uv run python -m tipping_point.panel test data`, then `test run` | `panel/frozen.py`, `panel/heldback.py` |
 | make figures | ising-ews-v1 figure | `uv run --with matplotlib==3.10.3 python harness/ews_v1_figure.py <result dir> <png>` | `harness/ews_v1_figure.py` |
 | make figures | Latent experiment figures | `uv run python harness/ising_experiment.py --figures-only <result dir>` | `harness/ising_figures.py` |
 
-[`features.json`](features.json) lists every command with its inputs, outputs and test.
+[`features.json`](features.json) lists every command with its inputs, outputs and test, the first
+market design's included (order-book features, the minute-level market JEPA, regime labels and
+their scoring).
 
 ## Data and licences
 
@@ -177,19 +193,17 @@ pre-registrations, the result figures and numbers, and small test fixtures, one 
 book samples imported from a tiny synthetic archive in Bybit's format (`engine/tests/fixtures/archives/`). Simulator runs, trained models and
 latents are not committed; the commands above regenerate them.
 
-`tipping_point.market fetch` downloads Binance's USD-M archives from Binance Vision and checks each
-file against its published checksum; `tipping_point.market book` downloads Bybit's order-book
-archive a day at a time and keeps only the features. Binance's archives are licensed CC BY-NC-SA
-4.0: anything derived from them and published carries that licence and the attribution "Binance
-Vision". Bybit's archive is used under Bybit's terms.
+`tipping_point.panel fetch` and `tipping_point.market fetch` download Binance's USD-M archives from
+Binance Vision and check each file against its published checksum; `tipping_point.market book`, of
+the first market design, downloads Bybit's order-book archive a day at a time and keeps only the
+features. Binance's archives are licensed CC BY-NC-SA 4.0: anything derived from them and published
+carries that licence and the attribution "Binance Vision". Bybit's archive is used under Bybit's
+terms.
 
 ## Status
 
-As of 20 November 2026:
-
-- Done: both Ising experiments, scored; the market labels and both market warning tests, frozen;
-  the market JEPAs, trained, and their latents extracted.
-- Next: score both market tests on January 2024 to September 2026.
+As of 11 December 2026, both Ising experiments and the coin panel's held-back test are scored; the
+results are above.
 
 The target is a workshop paper in early 2027. Design discussions are on the
 [issue tracker](https://github.com/GabrielEzerzer/tipping-point/issues).
