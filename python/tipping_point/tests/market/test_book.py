@@ -340,6 +340,14 @@ def test_samples_an_import_wrote_before_failing_go_with_the_day(tmp_path: Path) 
     assert not any("leftover" in e for e in done.values())
 
 
+def _same_file(file: Path, path: Any, dir_fd: int | None) -> bool:
+    try:
+        named = os.stat(path, dir_fd=dir_fd, follow_symlinks=False)
+        return os.path.samestat(file.lstat(), named)
+    except FileNotFoundError:
+        return False
+
+
 def test_a_file_that_will_not_go_is_listed_with_its_day_and_the_range_goes_on(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -348,10 +356,10 @@ def test_a_file_that_will_not_go_is_listed_with_its_day_and_the_range_goes_on(
     held = f"staging/market/2023-03-02_BTCUSDT_ob500/{book.TABLE.as_posix()}"
     real_unlink = os.unlink
 
-    def unlink(path: Any, *args: Any, **kwargs: Any) -> None:
-        if Path(path).as_posix().endswith(held):
+    def unlink(path: Any, *, dir_fd: int | None = None) -> None:
+        if _same_file(tmp_path / "training" / held, path, dir_fd):
             raise PermissionError(13, "in use", str(path))
-        real_unlink(path, *args, **kwargs)
+        real_unlink(path, dir_fd=dir_fd)
 
     monkeypatch.setattr(os, "unlink", unlink)  # shutil.rmtree's too, so it outlasts the run
     monkeypatch.setattr(book.time, "sleep", lambda _: None)
@@ -374,10 +382,10 @@ def test_a_retry_of_the_day_lists_its_file_that_still_will_not_go(
     held = f"staging/market/2023-03-01_BTCUSDT_ob500/{book.TABLE.as_posix()}"
     real_unlink, holding = os.unlink, {"on": True}
 
-    def unlink(path: Any, *args: Any, **kwargs: Any) -> None:
-        if holding["on"] and Path(path).as_posix().endswith(held):
+    def unlink(path: Any, *, dir_fd: int | None = None) -> None:
+        if holding["on"] and _same_file(tmp_path / "training" / held, path, dir_fd):
             raise PermissionError(13, "in use", str(path))
-        real_unlink(path, *args, **kwargs)
+        real_unlink(path, dir_fd=dir_fd)
 
     monkeypatch.setattr(os, "unlink", unlink)
     monkeypatch.setattr(book.time, "sleep", lambda _: None)
