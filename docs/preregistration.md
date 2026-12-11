@@ -76,8 +76,13 @@ the scorer takes both through every table, once per checkpoint.
   `descriptive` is computed with the same intervals and edge rule and has no verdict. A static row
   with a verdict, or a dynamic pipeline check, may say `judged = "twin"`: it is then judged on the
   step-0 twins alone, and on a trained checkpoint its row is computed all the same and reads
-  `reported`. A primary checkpoint and its twin take the whole grid; an ablation's take the
-  headline cell, with `scoring.surrogates.n_ablation` surrogates. `prereg.cells` counts that.
+  `reported`, or `reported-inconclusive` for a dynamic check that the inconclusive rule (no 1/nu,
+  over half of an L's replicas not located, or too few bootstrap draws with a value) would make
+  inconclusive on a twin. A latent file's AUC, its CI and the margins built on it are oriented to
+  the pair's direction: for a `less` pair such as surprise's level, P(positive < negative).
+  ising-ews-v1's rows stay P(positive > negative), as its skewness-falls rule reads them. A primary
+  checkpoint and its twin take the whole grid; an ablation's take the headline cell, with
+  `scoring.surrogates.n_ablation` surrogates. `prereg.cells` counts that.
   Static quantities are `l2_var_<column>`, `mean_<column>` and `one_minus_ac1_<column>`, read from
   the matched cadence.
 - **The freeze.** A latent file reads the runs of the version its `[baseline]` names, so those runs

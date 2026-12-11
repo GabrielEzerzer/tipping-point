@@ -554,9 +554,10 @@ def test_level_has_one_cell_per_window_and_no_bandwidth(scored: ising.Evaluation
     for r in rows:
         assert np.isnan(r["bandwidth_taus"]) and np.isnan(r["bandwidth"]), r
         assert r["headline"] == (r["window_taus"] == 20.0), r
-        assert r["direction"] == "less" and r["auc"] < 0.1, r
+        assert r["direction"] == "less" and r["auc"] > 0.9, r
+        assert r["auc_lo"] <= r["auc"] <= r["auc_hi"] and r["auc_lo"] > 0.5, r
     twin = _rows(scored, "auc", checkpoint=TWIN_A, observable="surprise", indicator="level")
-    assert {r["direction"] for r in twin} == {"less"} and np.mean([r["auc"] for r in twin]) > 0.2
+    assert {r["direction"] for r in twin} == {"less"} and np.mean([r["auc"] for r in twin]) < 0.8
     detrended = _rows(
         scored, "auc", checkpoint=TRAINED_A, observable="surprise", indicator="variance", L=32
     )
@@ -596,6 +597,38 @@ def test_level_rows_carry_the_phase_surrogate_alone(
             assert kinds == {"phase", "ar1"}, pair
         kinds = {r["surrogate"] for r in rows if r["indicator"] == "level"}
         assert kinds == {"phase"}, table
+
+
+def test_a_less_cells_auc_and_ci_are_oriented_and_a_greater_cells_are_untouched() -> None:
+    rng = np.random.default_rng(254)
+    pos = [rng.normal(-1.0, 1.0, 12) for _ in range(3)]
+    neg = [rng.normal(0.0, 1.0, 12) for _ in range(3)]
+    sc = {"bootstrap": 200, "ci_level": 0.95}
+
+    def row(direction: str, orient: bool) -> dict[str, Any]:
+        draws = np.random.default_rng(1)
+        return ising._auc_row({"direction": direction}, pos, neg, sc, draws, orient)
+
+    raw, turned = row("less", False), row("less", True)
+    assert raw["auc"] < 0.5 and turned["auc"] > 0.5, (raw, turned)
+    assert turned["auc"] == pytest.approx(1 - raw["auc"]), "P(positive < negative)"
+    assert (turned["auc_lo"], turned["auc_hi"]) == pytest.approx(
+        (1 - raw["auc_hi"], 1 - raw["auc_lo"])
+    ), "the same bootstrap draws, turned"
+    assert row("greater", True) == row("greater", False) == raw | {"direction": "greater"}
+    counts = ("n_pos", "n_neg", "undefined")
+    assert [turned[k] for k in counts] == [raw[k] for k in counts]
+
+
+def test_a_nan_p_value_is_left_out_of_a_surrogate_rows_rates_and_counts() -> None:
+    sc = {"surrogates": {"n": 99}, "alpha": 0.05}
+    p_pos = {"phase": np.array([0.01, np.nan, 0.5, 0.02])}
+    p_neg = {"phase": np.array([np.nan, 0.01, 0.5, 0.5, np.nan])}
+    (row,) = ising._surrogate_rows({"indicator": "level"}, p_pos, p_neg, sc)
+    assert (row["detected"], row["n_pos"]) == (pytest.approx(2 / 3), 3), row
+    assert (row["false_positive"], row["n_neg"]) == (pytest.approx(1 / 3), 3), row
+    (none,) = ising._surrogate_rows({}, {"phase": np.full(2, np.nan)}, p_neg, sc)
+    assert np.isnan(none["detected"]) and none["n_pos"] == 0, none
 
 
 def test_headline_h0_tests_every_checkpoint_at_h_0_alone(data: V1) -> None:
@@ -780,6 +813,36 @@ def test_the_dynamic_rows_of_a_descriptive_statistic_and_a_twin_judged_check() -
             ("dynamic-descriptive", ""),
             ("dynamic-test", fss.PASS),
         ]
+
+
+def test_a_twin_judged_checks_trained_row_with_most_replicas_on_an_edge_reads_so() -> None:
+    doc = tomllib.loads(DRAFT.read_text("utf-8"))
+    doc["scoring"]["bootstrap"] = 20
+    doc["fss"]["dynamic"]["statistics"][0]["judged"] = "twin"
+    doc["fss"]["dynamic"]["statistics"][1]["role"] = "descriptive"
+    rng = np.random.default_rng(204)
+    at_eps = {L: [0.6 + 0.01 * rng.standard_normal(4) for _ in V1_SEEDS] for L in V1_SIZES}
+    on_edge = {L: [p.copy() for p in seeds] for L, seeds in at_eps.items()}
+    on_edge[V1_SIZES[0]][0][:] = np.nan
+    on_edge[V1_SIZES[0]][1][0] = np.nan
+    assert np.mean(np.isnan(np.concatenate(on_edge[V1_SIZES[0]]))) > 0.5
+    keys = [ising._statistic_key(s) for s in doc["fss"]["dynamic"]["statistics"]]
+    for peaks_at, trained_check, twin_check, test in (
+        (at_eps, ising.REPORTED, fss.PASS, fss.PASS),
+        (on_edge, ising.REPORTED_INCONCLUSIVE, fss.INCONCLUSIVE, fss.INCONCLUSIVE),
+    ):
+        peaks = {(key, "matched"): peaks_at for key in keys}
+        numbers = ("estimate", "lo", "hi", "draws_used")
+        rows = {}
+        for trained in (False, True):
+            rows[trained] = ising._dynamic(doc, peaks, np.random.default_rng(30), trained=trained)
+        np.testing.assert_equal(
+            [[r[k] for k in numbers] for r in rows[True]],
+            [[r[k] for k in numbers] for r in rows[False]],
+        )
+        assert [r["verdict"] for r in rows[True]] == [trained_check, "", test], rows[True]
+        assert [r["verdict"] for r in rows[False]] == [twin_check, "", test], rows[False]
+    assert runner.pipeline_faults([rows[True][0] | {"checkpoint": TRAINED_A}]) == []
 
 
 def test_a_prereg_with_latents_refuses_runs_without_its_tables(data: V1, tmp_path: Path) -> None:

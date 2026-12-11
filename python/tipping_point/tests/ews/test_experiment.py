@@ -1205,7 +1205,7 @@ def test_every_other_margin_is_descriptive(scored: Path) -> None:
     assert judged["margin"] == pytest.approx(mean)
     (level,) = [r for r in others if r["quantity"] == "auc_surprise_level"]
     assert (
-        level["margin"] < -0.1
+        level["margin"] > 0.1
     )  # surprise falls as planted, a twin's stays flat: no verdict either
 
 

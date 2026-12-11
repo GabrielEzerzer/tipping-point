@@ -108,7 +108,15 @@ Reported without a verdict:
   any primary.
 - The trained Var(pc_1)'s 1/nu, 1.04 to 1.91 across the primaries, is inconclusive under the
   file's edge rule: at L = 16, 78-83% of each primary's replicas take their extremum on the band's
-  cold edge or within one window of it, so the fits rest on the few peaks that were located.
+  cold edge or within one window of it, so the fits rest on the few peaks that were located. The
+  result's stored `fss` table marks these rows `reported`, as it does the six ablations' trained
+  rows, which the same rule (or too few bootstrap draws with a value) also leaves inconclusive. The
+  scorer now marks such rows `reported-inconclusive`.
+- Surprise's level, the descriptive surprise-trend row, is not quoted here. In this result's stored
+  `auc` table its rows hold P(positive > negative), not the AUC oriented to `less` that the file
+  names: read 1 - auc, with CI [1 - auc_hi, 1 - auc_lo]. Its `auc_surprise_level` margins are
+  negated the same way: read -margin, with CI [-hi, -lo]. The scorer now stores the oriented
+  values.
 - Other probes, trained minus twin, as the mean over L: L^2 Var R^2 +0.103 [+0.093, +0.112], its
   selectivity +0.065 [+0.057, +0.073]; |m| R^2 -0.00019, with the twins at 0.99997 and above.
 - Ablations, three seeds each. EMA-only: energy R^2 margin +0.00248, selectivity +0.00003

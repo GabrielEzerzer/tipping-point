@@ -61,6 +61,7 @@ _CONFIGS = (*KEY, "magnetisation", "energy")
 LATENTS = "latents"
 PRIMARY = "primary"  # latents.checkpoints.role of the checkpoints scored on the whole grid
 REPORTED = "reported"  # the verdict of a row judged on the twins alone, on a trained pass
+REPORTED_INCONCLUSIVE = "reported-inconclusive"
 _CELL_TABLES = ("auc", "surrogates", "alarms", "peaks")  # what _cells fills
 Row = dict[str, Any]
 Peaks = dict[tuple[str, str], dict[int, list[np.ndarray]]]  # per-L, per-seed peak eps_L
@@ -870,6 +871,7 @@ def _cells(
     scored and surrogate-tested once per pipeline and reused (#70)."""
     ind, sens, sc = doc["indicators"], doc["sensitivity"], doc["scoring"]
     cells = sc["surrogates"]["cells"]  # where the surrogate tests run
+    orient_to_direction = LATENTS in doc
     segment = float(doc["event"]["segment"])
     horizons = [float(h) for h in doc["event"]["horizons"]]
     band = (max(horizons) + segment, min(horizons))
@@ -918,7 +920,8 @@ def _cells(
                             "sweeps_per_sample": prep.sweeps,
                             "tau_c": tau_c,
                         }
-                        tables["auc"].append(_auc_row(cell, pos, neg, sc, rng) | samples)
+                        row = _auc_row(cell, pos, neg, sc, rng, orient_to_direction)
+                        tables["auc"].append(row | samples)
                         if (top and (h == 0 or cells != "headline-h0")) or cells == "all":
                             direction = cell["direction"]
                             test = scoring.sequential_test if "latents" in doc else None
@@ -957,8 +960,12 @@ def _auc_row(
     neg: list[np.ndarray],
     sc: dict[str, Any],
     rng: np.random.Generator,
+    orient_to_direction: bool = False,
 ) -> Row:
     """AUC over all seeds, with a CI from resampling seeds, then replicas within each seed."""
+    if orient_to_direction:
+        pos = [scoring.oriented(g, cell["direction"]) for g in pos]
+        neg = [scoring.oriented(g, cell["direction"]) for g in neg]
     draws = scoring.hierarchical_bootstrap(scoring.auc, [pos, neg], int(sc["bootstrap"]), rng)
     lo, hi = scoring.percentile_interval(draws, float(sc["ci_level"]))
     p, n = np.concatenate(pos), np.concatenate(neg)
@@ -1008,19 +1015,22 @@ def _surrogate_rows(
 ) -> list[Row]:
     """The share of positive and of null series each surrogate test flags at alpha."""
     s, alpha = sc["surrogates"], float(sc["alpha"])
-    return [
-        cell
-        | {
-            "surrogate": kind,
-            "n_surrogates": int(s["n"]),
-            "alpha": alpha,
-            "detected": float(np.nanmean(p_pos[kind] <= alpha)),
-            "false_positive": float(np.nanmean(p_neg[kind] <= alpha)),
-            "n_pos": len(p_pos[kind]),
-            "n_neg": len(p_neg[kind]),
-        }
-        for kind in p_pos
-    ]
+    rows = []
+    for kind in p_pos:
+        pos, neg = (p[np.isfinite(p)] for p in (p_pos[kind], p_neg[kind]))
+        rows.append(
+            cell
+            | {
+                "surrogate": kind,
+                "n_surrogates": int(s["n"]),
+                "alpha": alpha,
+                "detected": float(np.mean(pos <= alpha)) if len(pos) else math.nan,
+                "false_positive": float(np.mean(neg <= alpha)) if len(neg) else math.nan,
+                "n_pos": len(pos),
+                "n_neg": len(neg),
+            }
+        )
+    return rows
 
 
 def _alarms(
@@ -1247,11 +1257,14 @@ def _dynamic(
         fit = fss.peak_convergence(samples, int(sc["bootstrap"]), rng, float(sc["ci_level"]))
         judged = cadence == dyn["cadence"]
         lost = max(np.mean(np.isnan(np.concatenate(g))) for g in samples.values())
+        unmeasured = (
+            not np.isfinite(fit.kappa) or lost > 0.5 or fit.draws_used < dyn["min_draw_share"]
+        )
         if not judged or roles.get(name) == "descriptive":
             verdict = ""  # a robustness check or a descriptive statistic, never a verdict
         elif trained and name in twins:
-            verdict = REPORTED
-        elif not np.isfinite(fit.kappa) or lost > 0.5 or fit.draws_used < dyn["min_draw_share"]:
+            verdict = REPORTED_INCONCLUSIVE if unmeasured else REPORTED
+        elif unmeasured:
             verdict = fss.INCONCLUSIVE  # unmeasured: neither a pass nor a fail
         else:
             match = fss.match(fit.kappa, fit.ci, expected, tolerance)
