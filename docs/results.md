@@ -85,7 +85,7 @@ Four of the five judged rows pass.
    +0.00043 [+0.00027, +0.00060], 15 of 15 positive.
 
 Both margins in (a) and (b) are small. The untrained twin already reads the energy almost
-perfectly: its R^2 is 0.99507, 0.99787 and 0.99908 at L = 16, 32 and 64, against 0.99965, 0.99989
+perfectly: its R^2 is 0.99506, 0.99787 and 0.99908 at L = 16, 32 and 64, against 0.99965, 0.99989
 and 0.99996 trained, so the margin shrinks with L (+0.0046, +0.0020, +0.0009). The selectivity
 margin lies below the file's tolerance of 0.002, but its CI excludes 0, which the file counts as a
 pass.
