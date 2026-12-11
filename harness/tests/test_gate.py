@@ -1375,11 +1375,24 @@ def _hanging(name: str, limit: float, code: str = f"import time; time.sleep({HOL
     return gate.Leg(name, [sys.executable, "-c", code], gate.judge_ruff_check, limit=limit)
 
 
+def _running(pid: int) -> bool:
+    if sys.platform == "win32":
+        return any(p.pid == pid for p in gate.strays.list_processes() or [])
+    try:
+        os.kill(pid, 0)
+        state = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()[0]
+    except ProcessLookupError:
+        return False
+    except FileNotFoundError:
+        return not Path("/proc/self/stat").is_file()
+    return state != "Z"
+
+
 def _gone(pid: int, within: float = 120.0) -> bool:
     """Whether the process has left the system's list, soon: a kill takes effect a moment after
     taskkill says so, and longer on a starved laptop."""
     deadline = time.monotonic() + within
-    while any(p.pid == pid for p in gate.strays.list_processes() or []):
+    while _running(pid):
         if time.monotonic() > deadline:
             return False
         time.sleep(0.1)
@@ -1405,7 +1418,6 @@ def test_a_hung_leg_is_red_and_the_gate_still_reports(tmp_path, monkeypatch, cap
     assert printed[-1].startswith("gate RED: hung  (record: ")
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="lists processes on Windows alone")
 def test_a_hung_leg_takes_its_whole_tree_and_keeps_what_it_printed(tmp_path) -> None:
     # killing only the leg leaves the process doing the work: a venv's python.exe and pytest.exe
     # are launchers, cargo sits above the test binary, and subprocess.run(timeout=) kills the leg
