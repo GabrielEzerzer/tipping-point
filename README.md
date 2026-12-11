@@ -160,6 +160,9 @@ uv run python harness/ising_experiment.py --prereg paper/prereg/ising-latent-v1.
 The sequence models train as Kaggle CPU kernels (`notebooks/kaggle_panel_sequence.py`). `panel test`
 reads only the runs and models its plan pins by sha256, which are not committed; its data step
 fetches the held-back days itself. `uv run python -m tipping_point.panel --help` lists every step.
+The pinned runs and models were not archived. Rebuilding them with the steps below gives files
+whose sha256 differs from the pins, so `test run` refuses them until the pins in
+`panel/test.toml` name the rebuilt files.
 
 ```sh
 uv run python -m tipping_point.panel fetch
