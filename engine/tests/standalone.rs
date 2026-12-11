@@ -1,7 +1,5 @@
-//! The engine's binaries start outside cargo. `cargo run` and `cargo test` put
-//! `target/<profile>/deps`, where `DuckDB`'s library lands, on `PATH`; a shell, a Tauri sidecar or
-//! a copied folder does not. Each binary runs here with nothing of cargo's in its environment and
-//! a `PATH` of system folders only, so it can load `DuckDB` only from beside itself (#52).
+//! The engine's binaries start outside cargo: each runs here with nothing of cargo's in its environment and a `PATH`
+//! of system folders only, as from a shell or a copied folder, so it can load `DuckDB` only from beside itself (#52).
 
 use std::path::Path;
 use std::process::{Child, Command, Output};

@@ -1,14 +1,6 @@
 //! The engine's local API: one HTTP server on 127.0.0.1, run by the `serve` binary as its own
 //! process. Arrow IPC streams go to the Python side, JSON over a WebSocket to the app.
 //!
-//! | route | what |
-//! |---|---|
-//! | `GET /v1/health` | JSON: alive, protocol version, whether the live feed has started, the run each venue records, and `errors` (samples that could not be made, live feeds refused because their venue had one) |
-//! | `GET /v1/runs` | JSON: every recorded run in the data dir, by domain, a market run with its venue |
-//! | `GET /v1/live/book_samples` | Arrow stream: live book samples, each batch one or more whole 100 ms instants (one per batch live); `?backfill_s=` starts with that much of the recent past, `?run=&speed=` replays a recorded run instead |
-//! | `GET /v1/table/{domain}/{run}/{table}` | Arrow stream: any table of a market or Ising run, `?start=&end=` a range of its key, through `DuckDB`, in the stored schema |
-//! | `GET /v1/ws` | the app's WebSocket ([`messages`] has the protocol) |
-//!
 //! Training reads Parquet directly (Kaggle cannot reach a local engine); the engine's Arrow
 //! streams serve live inference and replay tests of it. An Arrow stream is lossless or dead: a
 //! subscriber that falls behind, an error, or a stalled client aborts the response and drops the
@@ -73,19 +65,6 @@ const MAX_PUBLISH: usize = 64 * 1024;
 /// Instants of a backfill sent per Arrow batch.
 const BACKFILL_BATCH: usize = 512;
 
-/// The origins a browser may connect from by default: the Tauri app's webview on Windows
-/// (`http(s)://tauri.localhost`) and elsewhere (`tauri://localhost`), and the Vite dev server
-/// (Tauri's template port 1420, Vite's own 5173).
-pub const DEFAULT_ORIGINS: [&str; 7] = [
-    "http://tauri.localhost",
-    "https://tauri.localhost",
-    "tauri://localhost",
-    "http://localhost:1420",
-    "http://127.0.0.1:1420",
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-];
-
 /// How the API serves.
 #[derive(Debug, Clone)]
 pub struct ApiConfig {
@@ -110,7 +89,7 @@ impl ApiConfig {
     pub fn new(data_dir: PathBuf) -> Self {
         Self {
             data_dir,
-            origins: DEFAULT_ORIGINS.iter().map(|&o| o.to_owned()).collect(),
+            origins: Vec::new(),
             ws_stall: Duration::from_secs(10),
             arrow_stall: Duration::from_secs(10),
             fault: None,
@@ -503,10 +482,15 @@ mod tests {
     fn api() -> Api {
         Api {
             hub: Hub::new(hub::HubConfig::default()),
-            config: ApiConfig::new(PathBuf::from(".")),
+            config: ApiConfig {
+                origins: vec![ALLOWED.to_owned()],
+                ..ApiConfig::new(PathBuf::from("."))
+            },
             hosts: vec!["127.0.0.1:9".to_owned(), "localhost:9".to_owned()],
         }
     }
+
+    const ALLOWED: &str = "http://localhost:3000";
 
     fn headers(pairs: &[(header::HeaderName, &'static str)]) -> HeaderMap {
         let mut headers = HeaderMap::new();
@@ -531,11 +515,18 @@ mod tests {
             api.refuse(&headers(&[(header::HOST, "127.0.0.1:10")]))
                 .is_some()
         );
-        let tauri = [
-            (header::HOST, "127.0.0.1:9"),
-            (header::ORIGIN, "http://tauri.localhost"),
-        ];
-        assert_eq!(api.refuse(&headers(&tauri)), None);
+        let allowed = [(header::HOST, "127.0.0.1:9"), (header::ORIGIN, ALLOWED)];
+        assert_eq!(api.refuse(&headers(&allowed)), None);
+        let by_default = Api {
+            config: ApiConfig::new(PathBuf::from(".")),
+            hub: Arc::clone(&api.hub),
+            hosts: api.hosts.clone(),
+        };
+        assert_eq!(
+            by_default.refuse(&headers(&allowed)),
+            Some("Origin not allowed"),
+            "no origin is allowed unless the server is told it"
+        );
         let foreign = [
             (header::HOST, "127.0.0.1:9"),
             (header::ORIGIN, "https://evil.example"),
@@ -555,7 +546,7 @@ mod tests {
         assert_eq!(api.refuse(&headers(&typed)), None, "a URL typed in");
         let app = [
             (header::HOST, "127.0.0.1:9"),
-            (header::ORIGIN, "http://tauri.localhost"),
+            (header::ORIGIN, ALLOWED),
             (site, "cross-site"),
         ];
         assert_eq!(api.refuse(&headers(&app)), None, "the app's own fetch");

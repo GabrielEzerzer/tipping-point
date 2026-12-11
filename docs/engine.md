@@ -172,8 +172,7 @@ cargo run --release -p engine --bin serve -- --script <file.jsonl> --speed 10 --
   strings (Bybit's are UUIDs). A market stream's `tp.runs` and `tp.scales` are keyed by venue; the
   market tables keyed by venue are at schema major 2.
 - **Checks on every request:** `Host` must name the server (stops DNS rebinding) and a browser's
-  `Origin` must be on the allowlist (the local origins listed in `engine/src/api/mod.rs`, or one
-  given with `--allow-origin`).
+  `Origin` must be on the allowlist, which is empty unless `serve --allow-origin` names an origin.
 - **Replay and scrub:** rotated hours come from Parquet through DuckDB, the hour not yet rotated
   from memory, as the same `book` and `trades` messages. The Parquet is read ten minutes of the
   run at a time, since each read pays a fixed cost (a DuckDB connection, every file's footer, an

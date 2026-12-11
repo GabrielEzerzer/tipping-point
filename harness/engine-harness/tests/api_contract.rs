@@ -749,8 +749,19 @@ async fn a_lossless_client_after_the_feed_ended_is_told_it_ended() -> Outcome {
 /// `Origin`; the allowed origins and a client without `Origin` get in.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn foreign_origins_and_hosts_are_refused() -> Outcome {
+    const ALLOWED: &str = "http://localhost:3000";
     let dir = scratch("api-origin");
-    let server = Server::start(Hub::new(HubConfig::default()), ApiConfig::new(dir.clone())).await?;
+    let defaults = ApiConfig::new(dir.clone());
+    assert!(
+        defaults.origins.is_empty(),
+        "no origin is allowed by default: {:?}",
+        defaults.origins
+    );
+    let config = ApiConfig {
+        origins: vec![ALLOWED.to_owned()],
+        ..defaults
+    };
+    let server = Server::start(Hub::new(HubConfig::default()), config).await?;
 
     let mut request = format!("ws://{}/v1/ws", server.addr).into_client_request()?;
     request
@@ -762,9 +773,7 @@ async fn foreign_origins_and_hosts_are_refused() -> Outcome {
         "{refused:?}"
     );
     let mut request = format!("ws://{}/v1/ws", server.addr).into_client_request()?;
-    request
-        .headers_mut()
-        .insert("Origin", "http://tauri.localhost".parse()?);
+    request.headers_mut().insert("Origin", ALLOWED.parse()?);
     assert!(tokio_tungstenite::connect_async(request).await.is_ok());
 
     let client = reqwest::Client::new();
