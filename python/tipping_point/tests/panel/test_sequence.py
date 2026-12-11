@@ -2304,7 +2304,11 @@ def test_hours_from_the_gap_before_the_span_end_reach_no_fit_only_parameter(
     steps = {k: d["steps"] for k, d in by_model(first).items() if k[-1] == "supervised"}
     assert steps and steps == {k: d["steps"] for k, d in by_model(second).items() if k in steps}
     assert fits(first) == fits(second)
-    assert first["folds"] == [] and a["rows"] and set(a["rows"]) == {0}
+    assert first["folds"] == [] and set(a["rows"]) == {0, sequence.FIT_ONLY_SAMPLE}
+    described = ("z_rows", "z_count", "z_sd_min", "z_sd_median", "z_effective_rank")
+    assert {k: tuple(d[c] for c in described) for k, d in by_model(first).items()} == {
+        k: tuple(d[c] for c in described) for k, d in by_model(second).items()
+    }
     earlier = sequence.sequence(*perturbed(values, grid, cut - 7 * 24 * HOUR, cut), plan)
     assert any(earlier["encoders"][k] != first["encoders"][k] for k in first["encoders"])
 
