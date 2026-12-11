@@ -1,24 +1,26 @@
 # Market
 
-The market experiment asks whether warnings read from a JEPA trained on order books come earlier
-or more reliably than the classic indicators, before volatility-regime shifts in the BTCUSDT and
-ETHUSDT perpetual futures. This page covers the regime labels and the cascade proxy, the reports
-and the GARCH floor, how the warning test cuts its segments, the same-input tier, and the market
-JEPA: its pilot, its primary trainings and the latent extraction. The last section covers the
-coin panel, a separate study on 30 perpetuals.
+The first market design asked whether warnings read from a JEPA trained on order books come
+earlier or more reliably than the classic indicators, before volatility-regime shifts in the
+BTCUSDT and ETHUSDT perpetual futures. This page covers its regime labels and the cascade proxy,
+the reports and the GARCH floor, how its warning test cuts its segments, the same-input tier, and
+its market JEPA: the pilot, the primary trainings and the latent extraction. The last section
+covers the coin panel on 30 perpetuals and its held-back test.
 
-The three market pre-registrations are frozen at their git tags. The labels file is in use; the
-two warning tests are not yet scored:
+The first market design was run, failed and was replaced by the coin panel's held-back test, whose
+result is reported at the end of the [Coin panel](#coin-panel) section and in
+[results.md](results.md#coin-panel-held-back-test). Its three pre-registrations stay frozen at their
+git tags:
 
 | file | tag | status |
 |---|---|---|
 | [market-labels-v1.toml](../paper/prereg/market-labels-v1.toml) | `prereg/market-labels-v1` | frozen; the confirmatory labels are made from it |
-| [market-ews-v1.toml](../paper/prereg/market-ews-v1.toml) | `prereg/market-ews-v1` | frozen; not yet scored |
-| [market-latent-v1.toml](../paper/prereg/market-latent-v1.toml) | `prereg/market-latent-v1` | frozen; not yet scored |
+| [market-ews-v1.toml](../paper/prereg/market-ews-v1.toml) | `prereg/market-ews-v1` | frozen; first market design, replaced |
+| [market-latent-v1.toml](../paper/prereg/market-latent-v1.toml) | `prereg/market-latent-v1` | frozen; first market design, replaced |
 
-The spans: the models train on 18 January to 31 August 2023 and validate on September 2023, the
-exploratory span is 2023-Q4, and the confirmatory span, which the tests score, is 1 January 2024
-to 30 September 2026.
+The first design's spans: the models train on 18 January to 31 August 2023 and validate on
+September 2023, the exploratory span is 2023-Q4, and the confirmatory span, which its tests score,
+is 1 January 2024 to 30 September 2026.
 
 ## Regime labels
 

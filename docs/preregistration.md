@@ -10,10 +10,12 @@ pipeline that reads only data no test scores, and the gate that checks the code.
 | [ising-ews-v1.toml](../paper/prereg/ising-ews-v1.toml) | `prereg/ising-ews-v1` | scored; see [results.md](results.md#ising-ews-v1-the-classic-baseline) |
 | [ising-latent-v1.toml](../paper/prereg/ising-latent-v1.toml) | `prereg/ising-latent-v1` | scored; see [results.md](results.md#ising-latent-v1-the-latent-experiment) |
 | [market-labels-v1.toml](../paper/prereg/market-labels-v1.toml) | `prereg/market-labels-v1` | frozen; labels only, no hypothesis |
-| [market-ews-v1.toml](../paper/prereg/market-ews-v1.toml) | `prereg/market-ews-v1` | frozen; not yet scored |
-| [market-latent-v1.toml](../paper/prereg/market-latent-v1.toml) | `prereg/market-latent-v1` | frozen; not yet scored |
+| [market-ews-v1.toml](../paper/prereg/market-ews-v1.toml) | `prereg/market-ews-v1` | frozen; first market design, replaced |
+| [market-latent-v1.toml](../paper/prereg/market-latent-v1.toml) | `prereg/market-latent-v1` | frozen; first market design, replaced |
 
-The `TEMPLATE*.toml` files beside them are the starting points for new files.
+The `TEMPLATE*.toml` files beside them are the starting points for new files. The first market
+design was run, failed and was replaced by the coin panel's held-back test, whose result is in
+[results.md](results.md#coin-panel-held-back-test).
 
 ## Early-warning signals
 
@@ -213,10 +215,12 @@ is not frozen or still holds a placeholder, and a scoring whose cells would pass
 
 ## Scoring the market tests
 
-Both market files are frozen and not yet scored. They score BTCUSDT and ETHUSDT on 2024-01-01 to
-2026-09-30, on the regime-shift events and control segments cut from market-labels-v1's labels
-(see [market.md](market.md#the-market-warning-test)), and neither is scored on any of those days
-until both are frozen. Each counts one trial per AUC cell it evaluates, against its budget.
+Both market files are frozen. The first market design was run, failed and was replaced by the coin
+panel's held-back test, whose result is in [results.md](results.md#coin-panel-held-back-test). The
+files score BTCUSDT and ETHUSDT on 2024-01-01 to 2026-09-30, on the regime-shift events and
+control segments cut from market-labels-v1's labels (see
+[market.md](market.md#the-market-warning-test)), and neither is scored on any of those days until
+both are frozen. Each counts one trial per AUC cell it evaluates, against its budget.
 
 **market-ews-v1** ([file](../paper/prereg/market-ews-v1.toml)) asks whether the trend (Kendall's
 tau) of the rolling variance and of the rolling lag-1 autocorrelation of 1-minute returns, over the

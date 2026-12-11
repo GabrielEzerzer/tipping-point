@@ -1,7 +1,8 @@
 # Results
 
-The two scored experiments, both on the 2D Ising model. The market tests are frozen and not yet
-scored; see [preregistration.md](preregistration.md).
+The two Ising experiments and the coin panel's held-back test. The first market design
+(market-ews-v1 and market-latent-v1) was run, failed and was replaced by the coin panel's held-back
+test, whose result is [below](#coin-panel-held-back-test).
 
 ## ising-ews-v1: the classic baseline
 
@@ -123,3 +124,35 @@ does through the random encoder. How the
 run took its 39 hours is under [The latent experiment](preregistration.md#the-latent-experiment).
 
 To reproduce: with the runs and their latents in the data dir, `uv run python harness/ising_experiment.py --prereg paper/prereg/ising-latent-v1.toml` scores them, and `--figures-only <result folder>` redraws the figures from the result.
+
+## Coin panel held-back test
+
+The test, its plan `python/tipping_point/src/tipping_point/panel/test.toml` and its record are
+under [Coin panel](market.md#coin-panel). It asks whether a frozen JEPA, read through a logistic
+probe, ranks the hours before long liquidation cascades (falls) on 30 Binance USDT perpetuals better
+than the window comparator, a logistic on plain statistics of the same 336-hour windows of the same
+inputs. The primary pair is `jepa` minus `classical` on variant `full`: the long AUC at 24 hours,
+over the eleven calendar quarters from 2024-01-01 to 2026-09-30. The plan was first written before
+any day from 2024-01-01 was opened. Its first tested version was `inconclusive` from the labels
+alone, with no model scored, since the short side's cascades were too sparse for the bootstrap; the
+second tested plan differs from it only in its side, chosen knowing the first test's support
+table, and its outcome is the study's held-back result.
+
+The second tested plan ran its test as run `20261203T151651Z-test` at commit `d059f75`. It was `not
+supported`. The support met the rule: 11 scoreable quarters, 11 supported, and 0.996 of the draws
+complete (1,992 of 2,000). `jepa` minus `classical`, long, 24 hours, was -0.103 (standard error
+0.028), with a lower 5% point on complete draws of -0.151 and a 95% interval of -0.161 to -0.053; 1
+of the 11 quarters was above zero. The comparator ranked long cascades better than the JEPA, which
+the rule has no outcome for. On the development span the same difference was -0.083. The mean over
+quarters of each arm's long AUC at 24 hours was 0.697 for `classical`, 0.694 for `supervised`, 0.687
+for `twin`, 0.615 for `classical-vol`, 0.593 for `jepa`, 0.564 for `classic` and 0.483 for
+`jepa-vol`.
+
+Reported without a verdict, at 24 hours on the long side, each with its 95% interval: `jepa` minus
+`twin` -0.094 [-0.145, -0.042], `jepa` minus `supervised` -0.101 [-0.146, -0.060], and `jepa` minus
+`classic`, the classic early-warning indicators, which read fewer inputs than the JEPA, +0.029
+[-0.023, +0.079].
+
+The JEPA was trained by settings whose encoders did not beat their untrained copies on the
+label-free check on the development folds, and was scored under the decision recorded in issue
+#233. `not supported` is a statement about this model and these inputs, not about JEPAs in general.
