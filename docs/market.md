@@ -970,9 +970,9 @@ when empty. A scored fold's diagnostics describe each model's representation (`z
 `z_sd_median`, `z_effective_rank`) on its test rows; the fit-only fold's describe it on up to
 4,096 common rows whose windows are training windows, evenly spaced in row order, and its rows of
 the diagnostics table say so in two columns no scored run writes: `z_rows` (`training sample`)
-and `z_count` (the rows described). It exists because the one test on the held-back span will score models fitted once on
-the development span's hours more than the gap before its end and never refitted, which none of
-the scored folds is. A plan may hold
+and `z_count` (the rows described). It exists because the one test on the held-back span will
+score models fitted once on the development span's hours more than the gap before its end and
+never refitted, which none of the scored folds is. A plan may hold
 it only alone and only under `forward` (`panel/sequence-final.toml`, the shipped plan with
 `folds = [8]`, which a test keeps otherwise identical to it), so every run either scores all its
 folds or is a fit-only run. `scores` and `classical` refuse a fit-only run or plan, since it has
