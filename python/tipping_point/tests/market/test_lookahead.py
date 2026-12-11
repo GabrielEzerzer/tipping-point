@@ -131,6 +131,21 @@ def test_refits_repeat_bit_for_bit_without_the_memo(planted: Any) -> None:
     _assert_same_through(full, moved, T, params)
 
 
+def test_an_event_is_known_at_its_d_min_th_high_bar_and_confirmed_at_the_bar_after_it() -> None:
+    p = msvol.Params(d_min=3, clean=4, refractory=10)
+    h = np.zeros(100, np.int8)
+    h[60:64] = 1
+    missing = np.zeros(100, bool)
+    settles = 60 + p.d_min - 1
+    (before,) = msvol.episodes(h[:settles], missing[:settles], p)
+    (known,) = msvol.episodes(h[: settles + 1], missing[: settles + 1], p)
+    assert (before["kind"], known["kind"]) == ("pending", "event")
+    assert known["confirm"] == settles + 1 == known["onset"] + p.d_min, (
+        "confirm is the first bar to open with the event known: the bar after its d_min-th high "
+        "bar, onset + d_min - 1, which _settled reads; confirm_ts_ns is that high bar's close"
+    )
+
+
 def test_the_null_stretch_bound_holds_at_its_edge() -> None:
     """d_min 3, C 4, Q 10: one event, a run of H = 1 at [60, 64), and nothing else in 100 bars. Cut
     at T = 61, two bars into it, the truncated run takes it for pending, rules out no bar for it and
