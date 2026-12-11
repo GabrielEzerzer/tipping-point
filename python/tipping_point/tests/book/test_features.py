@@ -307,6 +307,20 @@ def test_a_feed_outage_is_masked_once_seq_stands_still_for_two_seconds() -> None
     assert not plain["gap"].to_numpy()[:10].any()
 
 
+def test_a_stale_thin_book_is_masked_before_the_tick_and_carries_none() -> None:
+    assert features.STALE_SAMPLES == 20
+    rows: list[Row] = [(0, True, BIDS, ASKS)]
+    rows += [(k, True, BIDS[:1], ASKS[:1]) for k in range(1, 31)]
+    table = features.reduce(_table(rows, seqs=[0] + [1] * 30), DAY0, 2, 3)
+    meta = table.schema.metadata
+    assert meta[b"tp.stale_samples"] == b"10"
+    assert meta[b"tp.tick_carried"] == b"20", (
+        "the thin books from slot 21 on are stale and masked first, so only slots 1 to 20 carry "
+        "the deep book's tick; a tick computed before the masking counts all 30"
+    )
+    assert json.loads(meta[b"tp.ticks"]) == {"1": 21}
+
+
 def test_a_crossed_or_one_sided_sample_counts_as_missing() -> None:
     rows: list[Row] = [(k, True, BIDS, ASKS) for k in range(10)]
     rows[3] = (3, True, [(1002, 1)], ASKS)  # bid above the ask
