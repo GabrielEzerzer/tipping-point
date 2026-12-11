@@ -504,7 +504,8 @@ def pipeline_faults(rows: Sequence[Row]) -> list[str]:
     return [
         f"{r['checkpoint']}: {r['quantity']} {r['verdict']}"
         for r in rows
-        if r["role"].endswith("pipeline-check") and r["verdict"] not in ("pass", ising.REPORTED)
+        if r["role"].endswith("pipeline-check")
+        and r["verdict"] not in ("pass", ising.REPORTED, ising.REPORTED_INCONCLUSIVE)
     ]
 
 

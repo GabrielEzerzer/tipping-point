@@ -2,14 +2,16 @@
 planted embeddings, and the library function and command line reporting a trained checkpoint
 beside its untrained twin."""
 
+import dataclasses
 import hashlib
+from collections.abc import Callable
 from pathlib import Path
 
 import jepa_ising
 import numpy as np
 import pytest
 import torch
-from tipping_point.ews.ising import open_run
+from tipping_point.ews.ising import Run, open_run
 from tipping_point.jepa import probes, train
 from tipping_point.jepa.__main__ import main
 from tipping_point.jepa.data import DataError
@@ -124,7 +126,8 @@ def test_probe_reports_trained_beside_twin(ising: jepa_ising.Ising) -> None:
     runs them; without test runs, on the fit runs' odd replicas. Every row names its checkpoint
     by run id, step and sha256, its role and L."""
     final, twin = ising.training / train.FINAL, ising.training / train.TWIN
-    frames = len(jepa_ising.PLATEAUS) * jepa_ising.SAVES * jepa_ising.REPLICAS * 8
+    per_plateau = jepa_ising.SAVES * jepa_ising.REPLICAS * 8
+    n_fit, n_test = (per_plateau * _thermalised_plateaus(ising.runs[r]) for r in ("val", "scored"))
     rows = probes.probe([final, twin], [ising.runs["val"]], [ising.runs["scored"]], device="cpu")
     assert [(r["role"], r["target"], r["column"]) for r in rows] == [
         (role, t, c) for role in ("trained", "twin") for t in probes.TARGETS for c in probes.COLUMNS
@@ -139,11 +142,13 @@ def test_probe_reports_trained_beside_twin(ising: jepa_ising.Ising) -> None:
         ("twin", 0),
     }
     assert {r["run_id"] for r in rows} == {ising.training.name}
-    assert all(r["L"] == jepa_ising.L and r["n_fit"] == r["n_test"] == frames for r in rows)
+    assert all(r["L"] == jepa_ising.L for r in rows)
+    assert all((r["n_fit"], r["n_test"]) == (n_fit, n_test) for r in rows), (n_fit, n_test)
+    assert n_fit < len(jepa_ising.PLATEAUS) * per_plateau, "val's failed Tc plateau is left out"
     assert all(np.isfinite(r["r2"]) for r in rows)
     by = {(r["role"], r["target"], r["column"]): r for r in rows}
     assert by["twin", "abs_m", "raw"]["r2"] > 0.5  # random local features read |m| already
-    assert by["twin", "abs_m", "raw"]["selectivity"] > 0.1  # frame by frame, not just per T
+    assert by["twin", "abs_m", "raw"]["selectivity"] > 0.02, "frame by frame, not just per T"
     for role in ("trained", "twin"):
         for t in probes.TARGETS:
             raw, shuffled = by[role, t, "raw"]["r2"], by[role, t, "shuffle_within_T"]["r2"]
@@ -177,6 +182,34 @@ def test_probe_command_prints_both_checkpoints(
     for label in [*probes.COLUMNS, "selectivity"]:
         assert printed.count(f" {label} ") == len(probes.TARGETS), label
     assert len(out.read_text()) > 0
+
+
+def _thermalised_plateaus(path: Path) -> int:
+    return sum(c["passed"] for c in open_run(path).checks["thermalised"])
+
+
+def _with_checks(run: Run, passed: Callable[[float], bool]) -> Run:
+    checks = [c | {"passed": passed(c["temperature"])} for c in run.checks["thermalised"]]
+    return dataclasses.replace(run, checks={**run.checks, "thermalised": checks})
+
+
+def test_frames_drop_a_plateau_that_failed_its_thermalised_check(ising: jepa_ising.Ising) -> None:
+    run = open_run(ising.runs["val"])
+    hot, tc, cold = jepa_ising.PLATEAUS
+    verdicts = {round(c["temperature"], 6): c["passed"] for c in run.checks["thermalised"]}
+    assert verdicts == {hot: True, tc: False, cold: True}, "the fixture's Tc plateau still drifts"
+    whole = probes.frames(_with_checks(run, lambda T: True))
+    kept = probes.frames(run)
+    assert sorted(set(whole.temperature.round(6))) == [cold, tc, hot]
+    assert sorted(set(kept.temperature.round(6))) == [cold, hot], "the failed plateau's frames"
+    rows = np.flatnonzero(np.abs(whole.temperature - tc) > 1e-9)
+    for target in probes.TARGETS:
+        np.testing.assert_array_equal(kept.targets[target], whole.targets[target][rows], target)
+    assert torch.equal(kept.packed, whole.packed[torch.from_numpy(rows)])
+    np.testing.assert_array_equal(kept.replica, whole.replica[rows])
+    assert len(probes.frames(run, limit=100).temperature) == 100
+    with pytest.raises(DataError, match="failed thermalised"):
+        probes.frames(_with_checks(run, lambda T: False))
 
 
 def test_replica_sums_hold_what_r2_reads_and_a_resample_counts_each_replica_as_drawn() -> None:

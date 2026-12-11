@@ -28,6 +28,7 @@ SHORT = market_toy.config(steps=12, checkpoint_every=4, monitor_every=4, pca_fra
 FEATURES = market_toy.FEATURES
 SPAN = market_toy.CONFIG.span
 VAL = market_toy.VAL_DAYS[0]
+FLOAT32_SUMMATION_ORDER = 1e-5
 
 
 @pytest.fixture(scope="module")
@@ -407,9 +408,16 @@ def test_readouts_have_no_position_effect_and_never_look_ahead(toy_days: days.Da
     noisy = frames.clone()
     noisy[cut:] += torch.randn(noisy[cut:].shape, generator=torch.Generator().manual_seed(4))
     perturbed = minutes.readouts(model, noisy, valid, windows=64)
-    for z, s in (short, perturbed):
-        assert torch.equal(z[:cut].nan_to_num(-1.0), latent[:cut].nan_to_num(-1.0))
-        assert torch.equal(s[:cut].nan_to_num(-1.0), surprise[:cut].nan_to_num(-1.0))
+    for same_batches, base in zip(perturbed, (latent, surprise), strict=True):
+        assert torch.equal(same_batches[:cut].nan_to_num(-1.0), base[:cut].nan_to_num(-1.0))
+    for other_batches, base in zip(short, (latent, surprise), strict=True):
+        torch.testing.assert_close(
+            other_batches,
+            base[:cut],
+            rtol=FLOAT32_SUMMATION_ORDER,
+            atol=FLOAT32_SUMMATION_ORDER,
+            equal_nan=True,
+        )
 
 
 def test_no_prediction_is_scored_or_trained_from_mask_tokens_alone() -> None:

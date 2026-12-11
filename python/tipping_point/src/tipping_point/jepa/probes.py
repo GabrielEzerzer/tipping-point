@@ -94,6 +94,17 @@ class Frames:
         return Frames(self.L, packed, targets, self.replica[rows], self.temperature[rows])
 
 
+def _without_unthermalised_plateaus(run: Run, table: pa.Table) -> pa.Table:
+    failed = [float(c["temperature"]) for c in run.checks.get("thermalised", []) if not c["passed"]]
+    if not failed:
+        return table
+    temperature = table["temperature"].to_numpy()
+    kept = table.filter(np.abs(temperature[:, None] - np.array(failed)[None, :]).min(1) > 1e-9)
+    if not kept.num_rows:
+        raise DataError(f"{run.run_id}: every saved frame is on a plateau that failed thermalised")
+    return kept
+
+
 def frames(run: Run, limit: int | None = None, seed: int = 0) -> Frames:
     """A run's saved frames with their targets; with `limit`, that many drawn without
     replacement (l2var's plateau means use every frame)."""
@@ -104,6 +115,7 @@ def frames(run: Run, limit: int | None = None, seed: int = 0) -> Frames:
         raise DataError(f"{run.run_id}: no configs table, so no saved frames")
     names = ["replica", "temperature", "magnetisation", "energy", "spins"]
     table = pa.concat_tables(pq.read_table(p, columns=names) for p in paths)
+    table = _without_unthermalised_plateaus(run, table)
     area = float(run.L**2)
     abs_m = np.abs(table["magnetisation"].to_numpy()) / area
     energy = table["energy"].to_numpy() / area

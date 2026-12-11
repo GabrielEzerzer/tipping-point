@@ -288,6 +288,9 @@ def test_a_latents_table_is_written_once_and_resumes_after_an_interruption(
 # ---------------------------------------------------------------- subsampled tables
 
 
+FRAMES_OF_ONE_BURST = 8 * jepa_ising.REPLICAS
+
+
 def _copy(run: Path, root: Path) -> Path:
     """A simulator run copied to root/ising/ without the latents other tests wrote beside it."""
     return shutil.copytree(run, root / "ising" / run.name, ignore=shutil.ignore_patterns("latents"))
@@ -323,9 +326,13 @@ def test_a_subsampled_table_is_the_full_tables_selected_rows(
     only bursts 22 and 23; each still gets its chunk, empty where the rule keeps nothing."""
     final = ising.training / train.FINAL
     whole = _copy(ising.runs["scored"], tmp_path / "all")
-    full = extract.read(whole, extract.extract(final, whole, "cpu").name)
+    chunk_rows = [pq.read_metadata(p).num_rows for p in io.chunks(whole, "configs")]
+    assert not any(n % FRAMES_OF_ONE_BURST for n in chunk_rows), "a batch shape a read shares"
+    sites = FRAMES_OF_ONE_BURST * jepa_ising.L**2
+    full = extract.read(whole, extract.extract(final, whole, "cpu", sites).name)
     run = _copy(ising.runs["scored"], tmp_path / rule)
-    assert main(["extract", str(final), str(run), "--device", "cpu", "--select", rule]) == 0
+    argv = ["extract", str(final), str(run), "--device", "cpu", "--sites", str(sites)]
+    assert main([*argv, "--select", rule]) == 0
     out = Path(capsys.readouterr().out.strip())
     table = extract.read(run, out.name)
     configs = io.read_table(run, "configs")
