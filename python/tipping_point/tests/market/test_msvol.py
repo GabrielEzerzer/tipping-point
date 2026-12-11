@@ -197,6 +197,9 @@ def test_every_clean_window_in_a_null_stretch_is_calm_and_far_from_events(plante
     windows = 0
     for s in full.nulls:
         assert not member(s["start"] - 1) and not member(s["end"])
+        assert all(member(t) for t in range(s["start"], s["end"])), (
+            f"a bar of the stretch {s} breaks the rule, though no {c}-bar window may show it"
+        )
         for a in range(s["start"], s["end"] - c + 1):
             windows += 1
             assert np.all(full.h[a : a + c] == 0)

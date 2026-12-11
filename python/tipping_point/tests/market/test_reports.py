@@ -284,6 +284,23 @@ def test_a_narrower_cascade_span_counts_only_the_events_inside_it_by_hand(
     ) in report.summary
 
 
+def test_a_cascade_span_counts_an_onset_at_its_first_midnight_not_at_the_one_after() -> None:
+    first_day, day_after = 576, 864
+    assert HAND_TS[first_day] == archive.day_ms(date(2023, 2, 1)) * 1_000_000
+    assert HAND_TS[day_after] == archive.day_ms(date(2023, 2, 2)) * 1_000_000
+    series = {"BTCUSDT": _hand_symbol([(first_day, first_day + 10), (day_after, day_after + 10)])}
+    assert [e["kind"] for e in series["BTCUSDT"][1].episodes] == ["event", "event"]
+    span = ("2023-02-01", "2023-02-01")
+    report = reports.label_count(
+        series, cascades={"BTCUSDT": np.empty(0, np.int64)}, cascade_span=span
+    )
+    (row,) = report.tables["cascades"].to_pylist()
+    assert row["events"] == 1, (
+        "the span runs from 00:00 UTC on its first day, included, to 00:00 UTC on the day after "
+        "its last, excluded"
+    )
+
+
 # ---------------------------------------------------------------- the label-count report, whole
 
 
