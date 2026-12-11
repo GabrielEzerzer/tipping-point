@@ -804,6 +804,24 @@ def test_cargo_builds_on_half_the_cores_unless_told_otherwise() -> None:
     assert gate.leg_env({"PATH": "bin"}, 8)["PATH"] == "bin"
 
 
+def test_the_pytest_leg_runs_the_real_engine_tests_on_the_store_binary_cargo_test_built(
+    monkeypatch,
+) -> None:
+    monkeypatch.delenv("TP_STORE_BIN", raising=False)
+    (leg,) = [leg for leg in gate.LEGS if leg.name == "pytest"]
+    store = gate.ROOT / "target" / "debug" / ("store.exe" if sys.platform == "win32" else "store")
+    assert leg.env == {"TP_STORE_BIN": str(store)}
+    said = replace(
+        leg,
+        name="store-bin",
+        argv=[sys.executable, "-c", "import os; print(os.environ['TP_STORE_BIN'])"],
+        judge=gate.judge_ruff_check,
+    )
+    assert gate.run_leg(said).output_tail == [str(store)]
+    monkeypatch.setenv("TP_STORE_BIN", "a binary named by hand")
+    assert gate.run_leg(said).output_tail == ["a binary named by hand"]
+
+
 def test_every_leg_runs_with_the_capped_build_jobs(monkeypatch) -> None:
     monkeypatch.delenv("CARGO_BUILD_JOBS", raising=False)
     leg = _python_leg("env", "import os; print(os.environ['CARGO_BUILD_JOBS'])")

@@ -13,7 +13,7 @@ import time
 import tomllib
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -33,6 +33,10 @@ and the gate goes on, so that a hang in a background shell still ends in a last 
 
 The cargo legs cover only the root workspace's members; test_gate fails engine/ or any crate
 under harness/ that is outside it.
+
+The pytest leg runs the real-engine tests on the store binary the cargo-test leg builds: it sets
+TP_STORE_BIN to target/debug/store (store.exe on Windows) unless TP_STORE_BIN is set already. Run
+cargo-test first, as the whole gate does; without that binary those tests fail.
 
 On a shared laptop: the gate kills strays (strays.py) as it starts and ends, cargo builds
 on half the logical cores unless CARGO_BUILD_JOBS is set, every leg starts at BelowNormal priority
@@ -323,12 +327,15 @@ class Leg:
     # test_gate's SLOWEST holds, because a false RED costs a rerun of the gate and a real hang
     # costs only the wait
     limit: float = 3600.0
+    env: Mapping[str, str] = field(default_factory=dict)
 
 
 def _judge_pytest_from_disk(returncode: int, _output: str) -> Verdict:
     text = JUNIT.read_text(encoding="utf-8") if JUNIT.is_file() else None
     return judge_pytest(returncode, text, pytest_dirs(ROOT / "pyproject.toml"))
 
+
+STORE_BIN = ROOT / "target" / "debug" / ("store.exe" if sys.platform == "win32" else "store")
 
 LEGS: list[Leg] = [
     Leg("cargo-fmt", ["cargo", "fmt", "--all", "--check"], judge_cargo_fmt, limit=600.0),
@@ -356,6 +363,7 @@ LEGS: list[Leg] = [
         ["pytest", "-c", "pyproject.toml", f"--junitxml={JUNIT}", "-q"],
         _judge_pytest_from_disk,
         limit=14400.0,
+        env={"TP_STORE_BIN": str(STORE_BIN)},
     ),
     # sys.executable, not "python": Windows looks beside the running interpreter before PATH, and
     # a venv's python.exe runs the base install's, which has no tipping_point
@@ -480,7 +488,7 @@ def _run(leg: Leg, priority: str) -> tuple[int, str]:
             cwd=ROOT,
             stdout=log,
             stderr=subprocess.STDOUT,  # one stream in write order: cargo's headers go to stderr
-            env=leg_env(os.environ, os.cpu_count()),
+            env=leg_env({**leg.env, **os.environ}, os.cpu_count()),
             creationflags=PRIORITIES[priority],
             start_new_session=True,  # the process group _kill_tree kills where there is no taskkill
         )

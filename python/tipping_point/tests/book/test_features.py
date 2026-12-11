@@ -427,6 +427,8 @@ class Archive:
 
     def __call__(self, url: str) -> Any:
         self.opened.append(url)
+        if url != book.url("BTCUSDT", date(2026, 10, 20)):
+            return None
         body = ZIP.read_bytes()
         response = Response(body)
         response.headers = {"Content-Length": str(len(body))}
@@ -480,9 +482,9 @@ def _wired(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, importer: Any) -> di
     assert len(archive.opened) == opened
     feature_file.unlink()
     assert market_main([*argv, "--out", str(out), "--reduce", reduce]) == 0
-    # The day, and the day before for its closing book again: the archive serves 2026-10-20's
-    # zip at every URL, which no import takes as 2026-10-19's, so it never gave one.
-    assert len(archive.opened) == opened + 2 and feature_file.is_file()
+    assert len(archive.opened) == opened + 2 and feature_file.is_file(), (
+        "the day, and the day before again for its closing book, which the archive does not have"
+    )
     return entry
 
 
