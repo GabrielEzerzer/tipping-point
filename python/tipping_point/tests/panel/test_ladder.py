@@ -3,6 +3,7 @@
 # solver, a planted signal and a null, external scores, the command and its refusals, and the docs.
 
 import dataclasses
+import hashlib
 import json
 from datetime import date
 from pathlib import Path
@@ -574,19 +575,34 @@ def quarter(ts: np.ndarray) -> np.ndarray:
     return (month - (2022 - 1970) * 12) // 3
 
 
+def scored_rows(values: dict, grid: dict, plan: ladder.Plan, scheme: str) -> np.ndarray:
+    keep, _ = ladder.select(values, grid, plan, 24)
+    fold, _ = ladder.folds(grid["ts_ns"], ladder.bounds(plan), plan.block_days)
+    return np.flatnonzero(keep & (fold >= plan.first_fold(scheme)))
+
+
 def external_table(
-    values: dict, grid: dict, sides: list[str], drop: int = 0, scheme: str = "loqo"
+    values: dict,
+    grid: dict,
+    sides: list[str],
+    drop: int = 0,
+    scheme: str = "loqo",
+    plan: ladder.Plan | None = None,
 ) -> pa.Table:
-    n = len(grid["ts_ns"]) - drop
+    rows = (
+        np.arange(len(grid["ts_ns"])) if plan is None else scored_rows(values, grid, plan, scheme)
+    )
+    rows = rows[: len(rows) - drop]
+    n = len(rows)
     parts = [
         pa.table(
             {
-                "coin": grid["symbol"][:n].astype(str),
-                "hour": grid["ts_ns"][:n],
+                "coin": grid["symbol"][rows].astype(str),
+                "hour": grid["ts_ns"][rows],
                 "horizon": np.full(n, 24),
                 "side": [side] * n,
-                "score": (1 if side != "short" else -1) * values["ret_24h"][:n],
-                "fold": pa.array(quarter(grid["ts_ns"][:n]), pa.int16()),
+                "score": (1 if side != "short" else -1) * values["ret_24h"][rows],
+                "fold": pa.array(quarter(grid["ts_ns"][rows]), pa.int16()),
                 "scheme": [scheme] * n,
             }
         )
@@ -615,7 +631,7 @@ def test_external_scores_are_scored_and_compared_like_a_rung(tmp_path: Path) -> 
     extra += '\n[[comparisons]]\nfirst = "planted"\nsecond = "vol"\n'
     plan = ladder.load(plan_file(tmp_path, extra))
     assert plan.external == ("planted", (tmp_path / "planted.parquet").resolve(), "loqo")
-    table = external_table(values, grid, ["long", "short", "any"])
+    table = external_table(values, grid, ["long", "short", "any"], plan=plan)
     out = ladder.ladder(values, grid, plan, table)
     assert {c["scheme"] for c in out["comparisons"] if c["first"] == "planted"} == {"loqo"}
     planted = compared(out, "planted", "long")
@@ -626,21 +642,25 @@ def test_external_scores_are_scored_and_compared_like_a_rung(tmp_path: Path) -> 
     )
     assert scored(out, "planted", "short")["fold_mean"] > 0.7
     with pytest.raises(ValueError, match="miss"):
-        ladder.ladder(values, grid, plan, external_table(values, grid, list(ladder.SIDES), 5))
+        ladder.ladder(
+            values, grid, plan, external_table(values, grid, list(ladder.SIDES), 5, plan=plan)
+        )
     with pytest.raises(ValueError, match="miss"):
-        ladder.ladder(values, grid, plan, external_table(values, grid, ["long", "short"]))
+        ladder.ladder(
+            values, grid, plan, external_table(values, grid, ["long", "short"], plan=plan)
+        )
 
 
 def test_external_scores_carry_the_ladders_folds_and_the_plans_scheme(tmp_path: Path) -> None:
     values, grid = world()
     extra = '\n[external]\nname = "planted"\npath = "planted.parquet"\nscheme = "forward"\n'
     plan = ladder.load(plan_file(tmp_path, extra))
-    table = external_table(values, grid, list(ladder.SIDES), scheme="forward")
+    table = external_table(values, grid, list(ladder.SIDES), scheme="forward", plan=plan)
     assert ladder.ladder(values, grid, plan, table)["scores"]
     shifted = table.set_column(5, "fold", pa.array(table["fold"].to_numpy() + 1, pa.int16()))
     with pytest.raises(ValueError, match="fold other than the ladder's"):
         ladder.ladder(values, grid, plan, shifted)
-    loqo = external_table(values, grid, list(ladder.SIDES), scheme="loqo")
+    loqo = external_table(values, grid, list(ladder.SIDES), scheme="loqo", plan=plan)
     with pytest.raises(ValueError, match=r"fitted under \['loqo'\], not forward"):
         ladder.ladder(values, grid, plan, loqo)
     mixed = pa.concat_tables([table, loqo.slice(0, 1)])
@@ -649,6 +669,63 @@ def test_external_scores_carry_the_ladders_folds_and_the_plans_scheme(tmp_path: 
     for name in ("fold", "scheme"):
         with pytest.raises(ValueError, match=f"no {name} column"):
             ladder.ladder(values, grid, plan, table.drop_columns([name]))
+
+
+def test_external_scores_must_be_exactly_the_ladders_scored_rows(tmp_path: Path) -> None:
+    values, grid = world(days=120)
+    extra = '\n[external]\nname = "planted"\npath = "planted.parquet"\nscheme = "loqo"\n'
+    plan = ladder.load(plan_file(tmp_path, extra))
+    rows = scored_rows(values, grid, plan, "loqo")
+    ts, symbol, fold = grid["ts_ns"][rows], grid["symbol"][rows], quarter(grid["ts_ns"][rows])
+    table = external_table(values, grid, list(ladder.SIDES), plan=plan)
+    assert ladder.external_scores(table, ts, symbol, fold, "loqo", 24, ladder.SIDES)
+    unscored = np.setdiff1d(np.arange(len(grid["ts_ns"])), rows)
+    assert unscored.size
+    stray = external_table(values, grid, ["short"]).take(unscored[:1])
+    late = int(table["hour"].to_numpy().max()) + 365 * DAY
+    for added in (
+        stray,
+        table.slice(0, 1).set_column(0, "coin", pa.array(["ZZZUSDT"])),
+        table.slice(0, 1).set_column(1, "hour", pa.array([late])),
+    ):
+        with pytest.raises(ValueError, match="1 rows that are not the ladder's"):
+            ladder.external_scores(
+                pa.concat_tables([table, added]), ts, symbol, fold, "loqo", 24, ladder.SIDES
+            )
+    for added in (
+        table.slice(0, 1).set_column(2, "horizon", pa.array([6])),
+        table.slice(0, 1).set_column(3, "side", pa.array(["both"])),
+    ):
+        with pytest.raises(ValueError, match="1 rows at a horizon or side the ladder plan lacks"):
+            ladder.ladder(values, grid, plan, pa.concat_tables([table, added]))
+
+
+def test_joined_external_scores_are_put_back_in_row_order() -> None:
+    threads = pa.cpu_count()
+    pa.set_cpu_count(8)
+    try:
+        n = 60_000
+        hours = labels.ns(date(2022, 1, 1)) + HOUR * np.arange(n // len(COINS), dtype=np.int64)
+        ts = np.repeat(hours, len(COINS))
+        symbol = np.tile(np.array(COINS, dtype=object), len(hours))
+        fold = quarter(ts)
+        own = np.arange(len(ts), dtype=np.float64)
+        table = pa.table(
+            {
+                "coin": symbol.astype(str),
+                "hour": ts,
+                "horizon": np.full(len(ts), 24),
+                "side": ["long"] * len(ts),
+                "score": own,
+                "fold": pa.array(fold, pa.int16()),
+                "scheme": ["loqo"] * len(ts),
+            }
+        )
+        table = table.take(np.random.default_rng(3).permutation(len(ts)))
+        got = ladder.external_scores(table, ts, symbol, fold, "loqo", 24, ["long"])
+    finally:
+        pa.set_cpu_count(threads)
+    assert np.array_equal(got["long"], own), "a score sits at another row's (coin, hour)"
 
 
 def test_external_scores_join_on_coin_and_hour_whatever_the_table_looks_like() -> None:
@@ -738,11 +815,14 @@ def test_the_command_scores_a_valid_external_file_under_its_scheme(
 ) -> None:
     values, grid = world()
     run_inputs = write_runs(tmp_path, values, grid)
-    table = external_table(values, grid, list(ladder.SIDES), scheme=scheme)
-    pq.write_table(table, tmp_path / "planted.parquet")
     extra = f'\n[external]\nname = "planted"\npath = "planted.parquet"\nscheme = "{scheme}"\n'
     extra += '\n[[comparisons]]\nfirst = "planted"\nsecond = "vol"\n'
-    run, _ = ladder.run(run_inputs, tmp_path, plan_file(tmp_path, extra), "x")
+    plan_path = plan_file(tmp_path, extra)
+    table = external_table(
+        values, grid, list(ladder.SIDES), scheme=scheme, plan=ladder.load(plan_path)
+    )
+    pq.write_table(table, tmp_path / "planted.parquet")
+    run, _ = ladder.run(run_inputs, tmp_path, plan_path, "x")
     oof = pq.read_table(run / "oof.parquet")
     mine = np.array(oof["scheme"].to_pylist()) == scheme
     row = {(c, t): i for i, (c, t) in enumerate(zip(grid["symbol"], grid["ts_ns"], strict=True))}
@@ -848,18 +928,20 @@ def test_the_external_hours_are_checked_before_the_file_is_read(
         "bare": (pa.array(late, pa.int64()), held, "no bounds", False),
         "null": (pa.array([None, *dev], pa.int64()), fails, "null", True),
     }
-    real_read, real_hash = pq.read_table, store.sha256
-    reads: list[tuple[str, Any]] = []
+    real_read, real_hash = pq.read_table, hashlib.sha256
+    reads: list[Any] = []
+    watched: list[bytes] = []
 
     def spy(source: Any, *args: Any, **kwargs: Any) -> Any:
-        if str(source).endswith("-hours.parquet"):
-            reads.append((Path(source).name, kwargs.get("columns")))
-        return real_read(source, *args, **kwargs)
+        table = real_read(source, *args, **kwargs)
+        if "hour" in table.column_names:
+            reads.append(kwargs.get("columns"))
+        return table
 
-    def hash_spy(path: Path) -> str:
-        if str(path).endswith("-hours.parquet"):
-            reads.append((Path(path).name, "sha256"))
-        return real_hash(path)
+    def hash_spy(data: bytes) -> Any:
+        if data in watched:
+            reads.append("sha256")
+        return real_hash(data)
 
     for name, (hours, error, match, column_read) in cases.items():
         path = tmp_path / f"{name}-hours.parquet"
@@ -872,12 +954,13 @@ def test_the_external_hours_are_checked_before_the_file_is_read(
             pq.write_table(table.add_column(0, "x", inner), path)
         extra = f'\n[external]\nname = "e"\npath = "{name}-hours.parquet"\nscheme = "loqo"\n'
         reads.clear()
+        watched[:] = [path.read_bytes()]
         monkeypatch.setattr(pq, "read_table", spy)
-        monkeypatch.setattr(store, "sha256", hash_spy)
+        monkeypatch.setattr(store.hashlib, "sha256", hash_spy)
         with pytest.raises(error, match=match):
             ladder.run(early, tmp_path, plan_file(tmp_path, extra), "x")
         monkeypatch.undo()
-        assert reads == ([(path.name, ["hour"])] if column_read else []), name
+        assert reads == (["sha256", ["hour"]] if column_read else []), name
     assert not (tmp_path / "panel-ladder").exists()
 
 

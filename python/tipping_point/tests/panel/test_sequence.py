@@ -2,6 +2,7 @@
 # hours, the folds' rows and seeds, the readouts, the twin, the step selection, fold isolation,
 # saved models, the selection rule, the scores, skipped folds, the fit-only fold and held-back data.
 
+import hashlib
 import json
 import os
 import re
@@ -1429,6 +1430,37 @@ def write_runs(data: Path, values: dict, grid: dict, end: str = "2022-12-31") ->
     return store.write(data, "panel-inputs", "inputs", {"inputs": table}, params, {})
 
 
+def test_a_table_replaced_after_its_first_read_is_neither_hashed_nor_parsed_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    values, grid = world(days=20)
+    run_inputs = write_runs(tmp_path, values, grid)
+    inputs_path = run_inputs / "inputs.parquet"
+    grid_path = tmp_path / "labels" / "20260101T000000Z-t" / "grid" / "0.parquet"
+    kept = {path: path.read_bytes() for path in (inputs_path, grid_path)}
+    swapped = {
+        inputs_path: pq.read_table(inputs_path).set_column(
+            2, "vol_1h", pa.array(np.zeros(len(grid["ts_ns"])))
+        ),
+        grid_path: pa.table(dict(grid, long_24=~grid["long_24"])),
+    }
+    real = Path.read_bytes
+
+    def replaced_after_reading(path: Path) -> bytes:
+        data = real(path)
+        if path in swapped:
+            pq.write_table(swapped.pop(path), path)
+        return data
+
+    monkeypatch.setattr(Path, "read_bytes", replaced_after_reading)
+    got, got_grid, source = sequence.read_columns(run_inputs, tmp_path, ["vol_1h"])
+    monkeypatch.undo()
+    assert not swapped and all(path.read_bytes() != data for path, data in kept.items())
+    assert np.array_equal(got["vol_1h"], values["vol_1h"]), "scored the replacement"
+    assert np.array_equal(got_grid["long_24"], grid["long_24"]), "read the replaced grid"
+    assert source["inputs"]["sha256"] == hashlib.sha256(kept[inputs_path]).hexdigest()
+
+
 def test_the_command_writes_a_sequence_run(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -2175,6 +2207,26 @@ def test_the_fit_only_fold_trains_as_a_scored_fold_on_the_same_hours(tmp_path: P
         [{k: d[k] for k in same} for d in b["diagnostics"]],
     )
     assert sequence._same(a["curves"], b["curves"])
+    hours, coins = sequence.layout(grid)
+    eligible = sequence.eligible(
+        sequence.training(hours, final, 4, "forward"), final.pad, final.reach
+    )
+    kept = np.any([r.keep for r in sequence.common_rows(values, grid, final).values()], axis=0)
+    training = int((kept & np.repeat(eligible, len(coins))).sum())
+    assert training > 0
+    for d in a["diagnostics"]:
+        assert d["z_rows"] == "training sample", d["model"]
+        assert d["z_count"] == min(training, sequence.FIT_ONLY_SAMPLE), d["model"]
+        assert np.isfinite(d["z_sd_min"]) and d["z_effective_rank"] > 1, d["model"]
+    assert all("z_rows" not in d and "z_count" not in d for d in b["diagnostics"])
+
+
+def test_the_fit_only_sample_is_evenly_spaced_over_the_allowed_rows() -> None:
+    allowed = np.zeros(20, bool)
+    allowed[[2, 3, 5, 8, 13, 17]] = True
+    assert np.flatnonzero(sequence.evenly_spaced(allowed, 3)).tolist() == [2, 5, 17]
+    assert np.array_equal(sequence.evenly_spaced(allowed, 6), allowed)
+    assert np.array_equal(sequence.evenly_spaced(allowed, 100), allowed)
 
 
 @pytest.mark.parametrize(

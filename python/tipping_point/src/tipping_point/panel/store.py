@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import hashlib
 import time
+from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -126,6 +128,36 @@ def refuse_held_back(
                 f"{path}: {column} starts before {span.START}, so it is not nanoseconds of the "
                 f"study's span"
             )
+
+
+def read_once(path: Path, column: str = "ts_ns") -> tuple[bytes, str]:
+    data = path.read_bytes()
+    refuse_held_back(path, column, data)
+    return data, hashlib.sha256(data).hexdigest()
+
+
+def read_inputs(
+    grid_path: Path,
+    grid_sha256: str | None,
+    inputs_path: Path,
+    inputs_sha256: str | None,
+    columns: Sequence[str],
+) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray], str]:
+    grid_data, digest = read_once(grid_path)
+    if digest != grid_sha256:
+        raise ValueError(f"{grid_path}: not the grid the inputs run was made from")
+    inputs_data, inputs_digest = read_once(inputs_path)
+    if inputs_digest != inputs_sha256:
+        raise ValueError(f"{inputs_path}: its sha256 differs from complete.json's")
+    grid_table = pq.read_table(pa.BufferReader(grid_data))
+    table = pq.read_table(pa.BufferReader(inputs_data), columns=["ts_ns", "symbol", *columns])
+    if not (
+        table["ts_ns"].equals(grid_table["ts_ns"]) and table["symbol"].equals(grid_table["symbol"])
+    ):
+        raise ValueError("the inputs' rows are not the grid's rows")
+    values = {n: table[n].to_numpy() for n in columns}
+    grid = {n: grid_table[n].to_numpy(zero_copy_only=False) for n in grid_table.column_names}
+    return values, grid, inputs_digest
 
 
 def read(run_dir: Path, name: str) -> pa.Table:

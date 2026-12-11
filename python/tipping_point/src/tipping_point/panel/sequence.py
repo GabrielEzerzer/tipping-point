@@ -86,6 +86,7 @@ OBJECTIVES = ("z", "predictor")
 LOG = Callable[[str], None]
 READOUTS = {"last": 1, "means": 4, "spreads": 7}
 SPANS = (6, 18)
+FIT_ONLY_SAMPLE = 4096
 
 
 @dataclass(frozen=True)
@@ -879,6 +880,11 @@ def sequence(
                 need_train, need_test = kept & fit_rows & scored, kept & (row_fold == f)
                 at_train, at_test = np.cumsum(need_train) - 1, np.cumsum(need_test) - 1
                 test_coin, test_hour = _coin_hour(need_test, ncoins)
+                z_coin, z_hour, described = test_coin, test_hour, {}
+                if not scored:
+                    sample = evenly_spaced(kept & fit_rows, FIT_ONLY_SAMPLE)
+                    z_coin, z_hour = _coin_hour(sample, ncoins)
+                    described = {"z_rows": "training sample", "z_count": int(sample.sum())}
                 for seed in plan.seeds:
                     log(f"  {variant}, {scheme} fold {f + 1}, seed {seed}")
                     tag = {"fold": f, "scheme": scheme, "seed": seed, "variant": variant}
@@ -902,11 +908,13 @@ def sequence(
                         train_f = features(net, x, *_coin_hour(need_train, ncoins), plan)
                         test_f = features(net, x, test_coin, test_hour, plan)
                         found[model_name] = (train_f, test_f)
+                        z = test_f if scored else features(net, x, z_coin, z_hour, plan)
                         fitted[model_name] = _fitted(mu, sd, net, train_f)
                         encoders[encoder_name(variant, scheme, f, seed, model_name)] = save(net)
                         mine.append(
                             tag
-                            | _diagnostic(model_name, plan, curve, test_f[:, :width], net)
+                            | _diagnostic(model_name, plan, curve, z[:, :width], net)
+                            | described
                             | {"initial": initial, "weights": weights(net)}
                             | {"seconds": time.perf_counter() - began}
                         )
@@ -920,10 +928,11 @@ def sequence(
                         found["supervised"] = (logits, logits)
                         fitted["supervised"] = _fitted(mu, sd, model, np.array([steps]))
                         encoders[encoder_name(variant, scheme, f, seed, "supervised")] = save(model)
-                        z = encode(model.encoder, x, test_coin, test_hour, plan)
+                        z = encode(model.encoder, x, z_coin, z_hour, plan)
                         mine.append(
                             tag
                             | _diagnostic("supervised", plan, curve, z, model.encoder)
+                            | described
                             | {"steps": steps, "initial": initial}
                             | {"weights": weights(model.encoder)}
                             | {"seconds": time.perf_counter() - began}
@@ -1157,6 +1166,15 @@ def scores_part(
     )
 
 
+def evenly_spaced(mask: np.ndarray, n: int) -> np.ndarray:
+    index = np.flatnonzero(mask)
+    if index.size > n:
+        index = index[np.linspace(0, index.size - 1, n).round().astype(np.int64)]
+    out = np.zeros(len(mask), bool)
+    out[index] = True
+    return out
+
+
 def _coin_hour(mask: np.ndarray, ncoins: int) -> tuple[np.ndarray, np.ndarray]:
     index = np.flatnonzero(mask)
     return index % ncoins, index // ncoins
@@ -1255,21 +1273,13 @@ def read_columns(
     labels_dir = data_dir / "labels" / params["labels_run"]
     grid_path = labels_dir / params["labels_grid"]["file"]
     inputs_path = inputs_dir / "inputs.parquet"
-    for path in (grid_path, inputs_path):
-        store.refuse_held_back(path)
-    if store.sha256(grid_path) != params["labels_grid"]["sha256"]:
-        raise ValueError(f"{grid_path}: not the grid the inputs run was made from")
-    inputs_sha = store.sha256(inputs_path)
-    if complete["files"].get(inputs_path.name) != inputs_sha:
-        raise ValueError(f"{inputs_path}: its sha256 differs from complete.json's")
-    grid_table = pq.read_table(grid_path)
-    table = pq.read_table(inputs_path, columns=["ts_ns", "symbol", *columns])
-    if not (
-        table["ts_ns"].equals(grid_table["ts_ns"]) and table["symbol"].equals(grid_table["symbol"])
-    ):
-        raise ValueError("the inputs' rows are not the grid's rows")
-    values = {n: table[n].to_numpy() for n in columns}
-    grid = {n: grid_table[n].to_numpy(zero_copy_only=False) for n in grid_table.column_names}
+    values, grid, inputs_sha = store.read_inputs(
+        grid_path,
+        params["labels_grid"]["sha256"],
+        inputs_path,
+        complete["files"].get(inputs_path.name),
+        columns,
+    )
     source = {
         "inputs_run": manifest["run_id"],
         "inputs": {"file": inputs_path.name, "sha256": inputs_sha},

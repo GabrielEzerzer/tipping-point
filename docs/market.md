@@ -880,19 +880,22 @@ which is 2022-01-01 in `ladder.toml`) and `scheme` (text, a single value equal t
 `scheme`). They are scored and compared like a
 rung on the same common rows of that scheme, and the run refuses a file that lacks one of those
 columns or gives one another type, misses a scored row, gives one twice, gives a score that is
-not finite, gives a row a fold other than the ladder's or holds scores fitted under another
-scheme.
+not finite, gives a row a fold other than the ladder's, holds scores fitted under another
+scheme, or holds any row the ladder does not score: another coin or hour, or a horizon or side the
+plan does not list.
 
 Both commands refuse any day from 2024-01-01 on: `inputs` refuses a labels run whose span reaches
 it, and `ladder` a plan, an inputs run, a grid or an external file that does. They read the time
 bounds of the grid, the thresholds, the inputs table and the external file's `hour` from the
-files' Parquet metadata before hashing or reading them, and refuse a file whose time column is
+files' Parquet metadata before hashing or parsing them, and refuse a file whose time column is
 neither integer nor timestamp, whose metadata gives no bounds for it, or whose earliest time lies
 before 2021-10-01, which an integer column counted in anything but nanoseconds does; then `inputs`
 checks the sha256 of the grid and the thresholds, and `ladder` that of the grid and the inputs
 table, against the run that wrote each, and both refuse a run its `complete.json` does not mark
-clean. The external file's sha256 is not checked against anything: the run records it in its
-manifest.
+clean. `ladder` reads each of the grid, the inputs table and the external file once: the
+time-bound check reads the metadata of the bytes read, those bytes are hashed, and the table is
+parsed from the same bytes. The external file's sha256 is not checked against anything: the run
+records it in its manifest.
 
 `python -m tipping_point.panel sequence --inputs <run> --plan <sequence.toml>` fits sequence models
 on the same common rows as the ladder, whose plan it reads (`ladder.toml`). Each row's input is the
@@ -963,7 +966,11 @@ so no hour of the held-back span or of the gap before it. It fits and saves ever
 variant and seed exactly as another fold does, with the seeds a fold of that index draws, its
 scales, selection block and supervised step count all taken from those hours. It scores nothing:
 it has no test rows, fits no probe and writes no row to the folds table, which keeps its columns
-when empty. It exists because the one test on the held-back span will score models fitted once on
+when empty. A scored fold's diagnostics describe each model's representation (`z_sd_min`,
+`z_sd_median`, `z_effective_rank`) on its test rows; the fit-only fold's describe it on up to
+4,096 common rows whose windows are training windows, evenly spaced in row order, and its rows of
+the diagnostics table say so in two columns no scored run writes: `z_rows` (`training sample`)
+and `z_count` (the rows described). It exists because the one test on the held-back span will score models fitted once on
 the development span's hours more than the gap before its end and never refitted, which none of
 the scored folds is. A plan may hold
 it only alone and only under `forward` (`panel/sequence-final.toml`, the shipped plan with
@@ -1039,8 +1046,9 @@ differs from `complete.json`'s, a plan or ladder plan other than the one the run
 a model or variant the run did not fit, a plan whose folds leave a
 scored quarter unfitted, a missing or changed model for any seed, and an inputs table or labels grid
 other than the one the sequence run read. It writes nothing when it refuses. Like `ladder`,
-both commands check the grid's and the inputs' time bounds from their Parquet metadata before
-hashing or reading them.
+`sequence`, `scores`, `classical` and `compare` read the grid and the inputs table once each and
+check their time bounds from the Parquet metadata of the bytes read before hashing those bytes and
+parsing the table from them.
 
 A plan's cells (variant, fold and seed, each fitting every model) draw their seeds from the cell
 alone, so a sequence run whose plan keeps only some variants, seeds and folds fits exactly those

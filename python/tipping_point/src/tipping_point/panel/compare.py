@@ -607,19 +607,9 @@ def aligned(
 ) -> dict[str, np.ndarray]:
     what = f"arm {name}, {scheme}"
     try:
-        scores = ladder.external_scores(table, ts, symbol, fold, scheme, horizon, sides)
+        return ladder.external_scores(table, ts, symbol, fold, scheme, horizon, sides)
     except ValueError as exc:
         raise ValueError(f"{what}: {exc}") from exc
-    hours = table["horizon"].cast(pa.int64()).to_numpy()
-    named = table["side"].cast(pa.string()).to_numpy(zero_copy_only=False)
-    for side in sides:
-        given = int(np.sum((hours == horizon) & (named == side)))
-        if given != len(ts):
-            raise ValueError(
-                f"{what}: {given} rows at {horizon} h {side}, not the ladder's {len(ts)}: "
-                f"{given - len(ts)} rows that are not the ladder's"
-            )
-    return scores
 
 
 def on_complete(difference: np.ndarray, whole: np.ndarray) -> dict[str, Any]:
