@@ -1438,11 +1438,11 @@ def test_a_table_replaced_after_its_first_read_is_neither_hashed_nor_parsed_agai
     inputs_path = run_inputs / "inputs.parquet"
     grid_path = tmp_path / "labels" / "20260101T000000Z-t" / "grid" / "0.parquet"
     kept = {path: path.read_bytes() for path in (inputs_path, grid_path)}
+    late = grid["ts_ns"] - grid["ts_ns"].min() + labels.ns(span.HELD_BACK)
+    replaced = pq.read_table(inputs_path).set_column(0, "ts_ns", pa.array(late))
     swapped = {
-        inputs_path: pq.read_table(inputs_path).set_column(
-            2, "vol_1h", pa.array(np.zeros(len(grid["ts_ns"])))
-        ),
-        grid_path: pa.table(dict(grid, long_24=~grid["long_24"])),
+        inputs_path: replaced.set_column(2, "vol_1h", pa.array(np.zeros(len(late)))),
+        grid_path: pa.table(dict(grid, ts_ns=late, long_24=~grid["long_24"])),
     }
     real = Path.read_bytes
 

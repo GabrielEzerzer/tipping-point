@@ -704,7 +704,10 @@ def test_external_scores_must_be_exactly_the_ladders_scored_rows(tmp_path: Path)
 def test_joined_external_scores_are_put_back_in_row_order(monkeypatch: pytest.MonkeyPatch) -> None:
     perform_join = acero._perform_join
 
+    calls = []
+
     def reversed_join(*args: Any, **kwargs: Any) -> pa.Table:
+        calls.append(1)
         joined = perform_join(*args, **kwargs)
         return joined.take(np.arange(joined.num_rows)[::-1])
 
@@ -728,6 +731,7 @@ def test_joined_external_scores_are_put_back_in_row_order(monkeypatch: pytest.Mo
     )
     table = table.take(np.random.default_rng(3).permutation(len(ts)))
     got = ladder.external_scores(table, ts, symbol, fold, "loqo", 24, ["long"])
+    assert len(calls) == 1, "the join no longer runs through acero._perform_join"
     assert np.array_equal(got["long"], own), "a score sits at another row's (coin, hour)"
 
 
@@ -856,6 +860,47 @@ def test_the_command_scores_a_valid_external_file_under_its_scheme(
     assert {c["scheme"] for c in comparisons if c["first"] == "planted"} == {scheme}
     manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["params"]["external"]["scheme"] == scheme
+
+
+def test_an_external_file_replaced_after_its_first_read_is_neither_hashed_nor_parsed_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    values, grid = world()
+    run_inputs = write_runs(tmp_path, values, grid)
+    extra = '\n[external]\nname = "planted"\npath = "planted.parquet"\nscheme = "loqo"\n'
+    plan_path = plan_file(tmp_path, extra)
+    table = external_table(values, grid, list(ladder.SIDES), plan=ladder.load(plan_path))
+    path = tmp_path / "planted.parquet"
+    pq.write_table(table, path)
+    kept = path.read_bytes()
+    swapped = {path: table.set_column(4, "score", pa.array(-table["score"].to_numpy()))}
+    real = Path.read_bytes
+
+    def replaced_after_reading(file: Path) -> bytes:
+        data = real(file)
+        if file in swapped:
+            pq.write_table(swapped.pop(file), file)
+        return data
+
+    monkeypatch.setattr(Path, "read_bytes", replaced_after_reading)
+    run, _ = ladder.run(run_inputs, tmp_path, plan_path, "x")
+    monkeypatch.undo()
+    assert not swapped and path.read_bytes() != kept
+    oof = pq.read_table(run / "oof.parquet")
+    mine = np.array(oof["scheme"].to_pylist()) == "loqo"
+    row = {(c, t): i for i, (c, t) in enumerate(zip(grid["symbol"], grid["ts_ns"], strict=True))}
+    at = np.array(
+        [
+            row[(c, t)]
+            for c, t in zip(oof["symbol"].to_pylist(), oof["ts_ns"].to_numpy(), strict=True)
+        ]
+    )
+    long = oof["planted:long"].to_numpy(zero_copy_only=False).astype(np.float64)
+    assert mine.any() and np.array_equal(long[mine], values["ret_24h"][at[mine]]), (
+        "scored the replacement"
+    )
+    manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["params"]["external"]["sha256"] == hashlib.sha256(kept).hexdigest()
 
 
 def test_the_ladder_refuses_the_held_back_span(tmp_path: Path) -> None:
