@@ -970,7 +970,12 @@ when empty. A scored fold's diagnostics describe each model's representation (`z
 `z_sd_median`, `z_effective_rank`) on its test rows; the fit-only fold's describe it on up to
 4,096 common rows whose windows are training windows, evenly spaced in row order, and its rows of
 the diagnostics table say so in two columns no scored run writes: `z_rows` (`training sample`)
-and `z_count` (the rows described). It exists because the one test on the held-back span will
+and `z_count` (the rows described). Those values describe the training distribution, in sample,
+and are not comparable with a scored fold's test-row values. Runs made before these columns were
+added, among them the final run `20261201T033127Z-final` whose models the held-back test scored,
+have empty fit-only diagnostics (`z_sd_min` missing, `z_effective_rank` 0); their encoders' health
+is read from the training curves instead, where every JEPA's last step has a target-encoder
+spread (`target_sd`) of 0.16 to 0.46. It exists because the one test on the held-back span will
 score models fitted once on the development span's hours more than the gap before its end and
 never refitted, which none of the scored folds is. A plan may hold
 it only alone and only under `forward` (`panel/sequence-final.toml`, the shipped plan with
