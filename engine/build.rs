@@ -1,16 +1,6 @@
-//! Bakes in the commit the engine is built from, for every run's manifest (#79), and puts
-//! `DuckDB`'s shared library next to the engine's binaries (`store`, `serve`), so that they start
-//! from a plain shell, a Tauri sidecar or a copied folder, not only under cargo (#52).
-//!
-//! The build links `DuckDB`'s prebuilt library, which libduckdb-sys downloads into
-//! `target/duckdb-download/` and copies only into `target/<profile>/deps/`, the folder cargo
-//! puts on `PATH` for `cargo run` and `cargo test`. Windows has no rpath: a binary run any other
-//! way looks for `duckdb.dll` beside itself, then on `PATH`, and fails to start without it.
-//! Linux and macOS binaries carry an rpath to the download folder, so only Windows needs this.
-//!
-//! Before any of that it checks the downloaded archive against the one pinned in
-//! `build/duckdb_archive.rs` and fails the build on any other (#66): the library runs inside the
-//! recorder, the store CLI and every test.
+//! Bakes in the commit the engine is built from, for every run's manifest (#79). On Windows, which has no rpath, it
+//! checks `DuckDB`'s downloaded archive against `build/duckdb_archive.rs` (#66) and copies `duckdb.dll` beside the
+//! binaries in the profile folder, so they start outside cargo too, from a shell or a copied folder (#52).
 
 #[path = "build/duckdb_archive.rs"]
 mod duckdb_archive;

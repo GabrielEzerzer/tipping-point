@@ -1,7 +1,5 @@
-//! The engine's binaries start outside cargo. `cargo run` and `cargo test` put
-//! `target/<profile>/deps`, where `DuckDB`'s library lands, on `PATH`; a shell, a Tauri sidecar or
-//! a copied folder does not. Each binary runs here with nothing of cargo's in its environment and
-//! a `PATH` of system folders only, so it can load `DuckDB` only from beside itself (#52).
+//! The engine's binaries start outside cargo: each runs here with nothing of cargo's in its environment and a `PATH`
+//! of system folders only, as from a shell or a copied folder, so it can load `DuckDB` only from beside itself (#52).
 
 use std::path::Path;
 use std::process::{Child, Command, Output};
@@ -128,10 +126,6 @@ fn serve_starts_without_cargo_on_path() {
     assert!(stderr.contains("usage: serve"), "{stderr}");
 }
 
-/// The real `serve` process, as the app's sidecar or a shell would start it: a recorded script
-/// played back and recorded on an ephemeral port, then asked for its health and a table that
-/// only exists once it has rotated the run through `DuckDB`. The run's manifest names the commit
-/// the binary was built from, though no git is on its `PATH` (#79). Killed at the end.
 #[test]
 fn serve_plays_a_script_records_it_and_serves_its_tables() -> Result<(), Box<dyn std::error::Error>>
 {

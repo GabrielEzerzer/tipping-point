@@ -1,8 +1,6 @@
 //! The API's contract, pinned by golden files under `engine/tests/fixtures/api/`: every WebSocket
-//! message the engine sends or accepts, the lattice frame, every Arrow schema it serves, and a
-//! small Arrow stream. A protocol change fails here until the goldens are regenerated in the same
-//! commit (`TP_UPDATE_GOLDEN=1 cargo test -p engine-harness`). The app's mock replays the same
-//! files, so its fixtures come from the engine.
+//! message the engine sends or accepts, the lattice frame, every Arrow schema and an Arrow stream.
+//! A protocol change fails here until `TP_UPDATE_GOLDEN=1 cargo test -p engine-harness` reruns.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -295,8 +293,6 @@ fn catalog_status() -> Status {
     }
 }
 
-/// One of every message the engine sends, made by the code that sends them. The app's types and
-/// mock are written against these files.
 #[test]
 fn every_server_message_matches_the_catalog() -> Outcome {
     let scale = |price_decimals, qty_decimals| Scales {
@@ -749,8 +745,19 @@ async fn a_lossless_client_after_the_feed_ended_is_told_it_ended() -> Outcome {
 /// `Origin`; the allowed origins and a client without `Origin` get in.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn foreign_origins_and_hosts_are_refused() -> Outcome {
+    const ALLOWED: &str = "http://localhost:3000";
     let dir = scratch("api-origin");
-    let server = Server::start(Hub::new(HubConfig::default()), ApiConfig::new(dir.clone())).await?;
+    let defaults = ApiConfig::new(dir.clone());
+    assert!(
+        defaults.origins.is_empty(),
+        "no origin is allowed by default: {:?}",
+        defaults.origins
+    );
+    let config = ApiConfig {
+        origins: vec![ALLOWED.to_owned()],
+        ..defaults
+    };
+    let server = Server::start(Hub::new(HubConfig::default()), config).await?;
 
     let mut request = format!("ws://{}/v1/ws", server.addr).into_client_request()?;
     request
@@ -762,9 +769,7 @@ async fn foreign_origins_and_hosts_are_refused() -> Outcome {
         "{refused:?}"
     );
     let mut request = format!("ws://{}/v1/ws", server.addr).into_client_request()?;
-    request
-        .headers_mut()
-        .insert("Origin", "http://tauri.localhost".parse()?);
+    request.headers_mut().insert("Origin", ALLOWED.parse()?);
     assert!(tokio_tungstenite::connect_async(request).await.is_ok());
 
     let client = reqwest::Client::new();
