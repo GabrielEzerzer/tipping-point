@@ -6,6 +6,7 @@ import builtins
 import io
 import json
 import shutil
+import zipfile
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -609,7 +610,13 @@ def flat_after(raw: dict, last_ms: int) -> tuple[dict, dict]:
 
 
 @pytest.mark.parametrize(
-    "last", [datetime(2022, 11, 30, 20, tzinfo=UTC), datetime(2022, 12, 6, 12, tzinfo=UTC)]
+    "last",
+    [
+        datetime(2022, 11, 30, 20, tzinfo=UTC),
+        datetime(2022, 11, 30, 23, 55, tzinfo=UTC),
+        datetime(2022, 12, 1, 0, 0, tzinfo=UTC),
+        datetime(2022, 12, 6, 12, tzinfo=UTC),
+    ],
 )
 def test_a_coin_whose_bars_go_flat_after_its_last_trade_reads_as_if_its_archive_stopped(
     tmp_path: Path, last: datetime
@@ -635,6 +642,128 @@ def test_a_coin_whose_bars_go_flat_after_its_last_trade_reads_as_if_its_archive_
     finite = {n for n in inputs.OWN if np.isfinite(tables["flat"][n].to_numpy()[after]).any()}
     assert {"vol_28d", "funding"} <= finite
     assert not finite & {"ret_1h", "ret_28d", "dd_28d", "ru_28d", "aret_24h"}
+
+
+def ms(moment: datetime) -> int:
+    return int(moment.timestamp() * 1000)
+
+
+def without_month(raw: dict, month: date) -> dict:
+    fu = raw["fundingRate"]
+    lo, hi = archive.day_ms(month), archive.day_ms((month + timedelta(days=32)).replace(day=1))
+    gone = (fu["calc_time"] >= lo) & (fu["calc_time"] < hi)
+    assert gone.any()
+    return {**raw, "fundingRate": {k: v[~gone] for k, v in fu.items()}}
+
+
+@pytest.mark.parametrize(
+    ("last", "month"),
+    [
+        (datetime(2022, 12, 1, 0, 0, tzinfo=UTC), date(2022, 12, 1)),
+        (datetime(2022, 12, 6, 12, tzinfo=UTC), date(2022, 11, 1)),
+    ],
+)
+def test_a_flat_tailed_coin_needs_the_funding_file_of_every_month_it_traded_in(
+    tmp_path: Path, last: datetime, month: date
+) -> None:
+    flat, _ = flat_after(raw_archive(), ms(last))
+    with pytest.raises(archive.ArchiveError, match=f"funding files missing.*{month:%Y-%m}"):
+        inputs_table(tmp_path, "unfunded", without_month(flat, month), E2E_END, E2E_END)
+    assert not (tmp_path / "unfunded" / "data" / "panel-inputs").exists()
+
+
+def test_the_first_hour_after_a_mid_hour_last_trade_keeps_only_inputs_with_enough_bars(
+    tmp_path: Path,
+) -> None:
+    last = datetime(2022, 12, 6, 12, 25, tzinfo=UTC)
+    flat, stopped = flat_after(raw_archive(), ms(last))
+    tables = {
+        name: inputs_table(tmp_path, name, data, E2E_END, E2E_END)
+        for name, data in (("flat", flat), ("stopped", stopped))
+    }
+    for name in inputs.OWN:
+        assert np.array_equal(
+            tables["flat"][name].to_numpy(), tables["stopped"][name].to_numpy(), equal_nan=True
+        ), name
+    hour = labels.ns(date(2022, 12, 6)) + 13 * labels.HOUR_NS
+    (i,) = np.flatnonzero(tables["flat"]["ts_ns"].to_numpy() == hour)
+    finite = {n for n in inputs.OWN if np.isfinite(tables["flat"][n][i].as_py())}
+    assert {"vol_6h", "vol_24h", "vol_28d", "flow_24h", "funding"} <= finite
+    assert not finite & {"vol_1h", "flow_1h", "ret_1h", "ret_24h", "dd_28d"}
+
+
+def test_an_interior_halt_and_a_missing_day_in_the_tail_leave_the_end_of_trading_in_place(
+    tmp_path: Path,
+) -> None:
+    raw = raw_archive()
+    kl = raw["klines"]
+    t = kl["open_time"]
+    halt = (t >= ms(datetime(2022, 12, 3, 6, tzinfo=UTC))) & (
+        t < ms(datetime(2022, 12, 3, 10, tzinfo=UTC))
+    )
+    halted = {name: values.copy() for name, values in kl.items()}
+    price = kl["close"][np.flatnonzero(halt)[0] - 1]
+    for name in ("open", "high", "low", "close"):
+        halted[name][halt] = price
+    for name in ("volume", "taker", "count"):
+        halted[name][halt] = 0.0
+    raw = {**raw, "klines": halted}
+    last_ms = ms(datetime(2022, 12, 6, 12, tzinfo=UTC))
+    flat, stopped = flat_after(raw, last_ms)
+    t = flat["klines"]["open_time"]
+    tail_day = (t >= archive.day_ms(date(2022, 12, 8))) & (t < archive.day_ms(date(2022, 12, 9)))
+    gapped = {**flat, "klines": {k: v[~tail_day] for k, v in flat["klines"].items()}}
+    tables = {
+        name: inputs_table(tmp_path, name, data, E2E_END, E2E_END)
+        for name, data in (("halted", raw), ("gapped", gapped), ("stopped", stopped))
+    }
+    unpublished = json.loads(
+        (tmp_path / "gapped" / "archive" / "manifest.json").read_text(encoding="utf-8")
+    )["files"]
+    assert archive.Source("klines", "XUSDT", "2022-12-08").path in unpublished
+    ts = tables["gapped"]["ts_ns"].to_numpy()
+    before = ts <= last_ms * 1_000_000
+    during = (ts > ms(datetime(2022, 12, 3, 6, tzinfo=UTC)) * 1_000_000) & (
+        ts <= ms(datetime(2022, 12, 3, 10, tzinfo=UTC)) * 1_000_000
+    )
+    assert during.any() and before[during].all()
+    for name in inputs.OWN:
+        got = tables["gapped"][name].to_numpy()
+        assert np.array_equal(got, tables["stopped"][name].to_numpy(), equal_nan=True), name
+        assert np.array_equal(
+            got[before], tables["halted"][name].to_numpy()[before], equal_nan=True
+        ), name
+    assert np.isfinite(tables["gapped"]["vol_24h"].to_numpy()[during]).all()
+
+
+def test_a_coin_that_never_trades_needs_no_funding_and_has_no_trading_inputs(
+    tmp_path: Path,
+) -> None:
+    raw = raw_archive()
+    idle = {name: values.copy() for name, values in raw["klines"].items()}
+    for name in ("volume", "taker", "count"):
+        idle[name][:] = 0.0
+    fu = raw["fundingRate"]
+    unfunded = {k: v[:0] for k, v in fu.items()}
+    table = inputs_table(
+        tmp_path, "idle", {**raw, "klines": idle, "fundingRate": unfunded}, E2E_END, E2E_END
+    )
+    traded = [*inputs.GROUPS["vol"], *inputs.GROUPS["price"], *inputs.GROUPS["flow"]]
+    for name in [*traded, *inputs.GROUPS["classic"], "funding", "funding_rel"]:
+        assert np.isnan(table[name].to_numpy()).all(), name
+    assert np.isfinite(table["oi_24h"].to_numpy()).any()
+
+
+def test_untraded_masks_every_bar_without_a_trade_and_none_when_the_last_bar_traded() -> None:
+    columns, _ = planted(days=2)
+    n = len(columns["volume"])
+    assert inputs.last_bar(columns) == n - 1
+    nothing, everything = inputs.untraded(columns, -1), inputs.untraded(columns, n - 1)
+    for name in inputs.KLINE_COLUMNS:
+        assert np.isnan(nothing[name]).all(), name
+        assert np.array_equal(everything[name], columns[name]), name
+    idle = dict(columns, volume=np.zeros(n))
+    assert inputs.last_bar(idle) == -1
 
 
 def test_only_the_trailing_run_of_untraded_bars_ends_trading() -> None:
@@ -744,11 +873,15 @@ def labelled(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
     return dest, run
 
 
-def test_each_market_column_is_the_mean_over_coins_at_that_hour(tmp_path: Path) -> None:
-    coins = [f"C{k:02d}USDT" for k in range(inputs.MARKET_MIN + 1)][::-1]
-    first, dev, last = date(2022, 11, 28), date(2022, 12, 4), date(2022, 12, 7)
+MARKET_COINS = [f"C{k:02d}USDT" for k in range(inputs.MARKET_MIN + 1)][::-1]
+MARKET_DAYS = (date(2022, 11, 28), date(2022, 12, 4), date(2022, 12, 7))
+
+
+def market_inputs(tmp_path: Path, fake: Any) -> tuple[pa.Table, np.ndarray, list[str]]:
+    coins = MARKET_COINS
+    first, dev, last = MARKET_DAYS
     dest = tmp_path / "archive"
-    archive.fetch(coins, first, last, dest, vision(coins, first, (last - first).days + 1, 5).get)
+    archive.fetch(coins, first, last, dest, fake.get)
     names = sorted(coins)
     hours = np.arange(labels.ns(dev), labels.ns(last + timedelta(days=1)), labels.HOUR_NS)
     days = [labels.ns(dev + timedelta(days=d)) for d in range((last - dev).days + 1)]
@@ -775,8 +908,15 @@ def test_each_market_column_is_the_mean_over_coins_at_that_hour(tmp_path: Path) 
     (folder / "manifest.json").write_text(json.dumps({"run_id": "t", "params": params}), "utf-8")
     (folder / "complete.json").write_text(json.dumps({"files": files, "clean": True}), "utf-8")
     run, _ = inputs.run(folder, dest, tmp_path / "data", "t")
-    table = pq.read_table(run / "inputs.parquet")
-    symbol = np.array(table["symbol"].to_pylist())
+    return pq.read_table(run / "inputs.parquet"), hours, names
+
+
+def market_vision() -> Any:
+    first, _, last = MARKET_DAYS
+    return vision(MARKET_COINS, first, (last - first).days + 1, 5)
+
+
+def checked_market_means(table: pa.Table, hours: np.ndarray, names: list[str]) -> list[str]:
     at = np.searchsorted(hours, table["ts_ns"].to_numpy())
     checked = []
     for name in inputs.OWN:
@@ -791,8 +931,60 @@ def test_each_market_column_is_the_mean_over_coins_at_that_hour(tmp_path: Path) 
         assert np.allclose(got, mean[at], equal_nan=True, rtol=1e-12, atol=0), name
         if np.isfinite(mean).sum() > 1 and np.nanstd(mean) > 0:
             checked.append(name)
+    return checked
+
+
+def test_each_market_column_is_the_mean_over_coins_at_that_hour(tmp_path: Path) -> None:
+    table, hours, names = market_inputs(tmp_path, market_vision())
+    checked = checked_market_means(table, hours, names)
     assert {"vol_1h", "ret_1h"} <= set(checked) and len(checked) >= 10
+    symbol = np.array(table["symbol"].to_pylist())
     assert list(symbol[: len(names)]) == names
+
+
+def flatten(fake: Any, symbol: str, last_ms: int) -> None:
+    first, _, last = MARKET_DAYS
+    price = ""
+    for d in range((last - first).days + 1):
+        source = archive.Source("klines", symbol, f"{first + timedelta(days=d):%Y-%m-%d}")
+        with zipfile.ZipFile(io.BytesIO(fake.files[source.url])) as bundle:
+            (member,) = bundle.namelist()
+            header, *rows = bundle.read(member).decode().splitlines()
+        out = [header]
+        for row in rows:
+            cells = row.split(",")
+            if int(cells[0]) < last_ms + bars.BAR_MS:
+                price = cells[4]
+            else:
+                cells[1:5] = [price] * 4
+                for k in (5, 7, 8, 9, 10):
+                    cells[k] = "0"
+            out.append(",".join(cells))
+        fake.add(source, ("\n".join(out) + "\n").encode())
+
+
+def test_coins_past_their_last_trade_leave_the_market_means_and_the_coin_count(
+    tmp_path: Path,
+) -> None:
+    ends = {
+        "C03USDT": datetime(2022, 12, 5, 10, tzinfo=UTC),
+        "C07USDT": datetime(2022, 12, 6, 10, tzinfo=UTC),
+    }
+    fake = market_vision()
+    for symbol, end in ends.items():
+        flatten(fake, symbol, ms(end))
+    table, hours, names = market_inputs(tmp_path, fake)
+    checked_market_means(table, hours, names)
+    own = table["ret_1h"].to_numpy().reshape(len(hours), len(names))
+    market = table["m_ret_1h"].to_numpy().reshape(len(hours), len(names))[:, 0]
+    gone = {s: hours > ms(e) * 1_000_000 for s, e in ends.items()}
+    for symbol, after in gone.items():
+        assert after.any() and np.isnan(own[after, names.index(symbol)]).all(), symbol
+    one, both = gone["C03USDT"] & ~gone["C07USDT"], gone["C07USDT"]
+    assert one.any() and both.any()
+    assert np.isfinite(own[one]).sum(axis=1).min() == inputs.MARKET_MIN
+    assert np.isfinite(market[one]).all() and np.isnan(market[both]).all()
+    assert np.isfinite(market[~gone["C03USDT"]]).all()
 
 
 def test_the_command_writes_an_inputs_run_on_the_grids_rows(

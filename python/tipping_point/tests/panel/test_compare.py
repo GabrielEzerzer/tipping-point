@@ -1306,7 +1306,7 @@ def test_each_runs_records_are_read_once_and_the_verified_copy_is_used(
     shared = copied(panel["full"], tmp_path / "shared")
     twice = plan_file(tmp_path / "plans", PAIRED.replace('export = "vol"', 'export = "full"'))
     both = [("full", str(shared)), ("vol", str(shared))]
-    compare.run(both, panel["inputs"], panel["data"], twice, "once")
+    compare.run(both, panel["inputs"], panel["data"], twice, "twice")
     monkeypatch.undo()
     assert record(moved, "manifest.json")["run_id"] != first
     assert params(run_dir)["inputs_run"] == first

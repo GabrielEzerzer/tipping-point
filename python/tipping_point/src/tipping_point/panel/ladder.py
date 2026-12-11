@@ -527,8 +527,25 @@ def external_scores(
                 f"the external scores give {int((given != fold).sum())} scored rows a fold other "
                 f"than the ladder's ({horizon} h, {side})"
             )
+        if mine.num_rows != len(ts):
+            raise ValueError(
+                f"{mine.num_rows} rows at {horizon} h {side}, not the ladder's {len(ts)}: "
+                f"{mine.num_rows - len(ts)} rows that are not the ladder's"
+            )
         out[side] = score
     return out
+
+
+def unlisted(table: pa.Table, plan: Plan) -> None:
+    external_columns(table.schema)
+    hours = table["horizon"].cast(pa.int64()).to_numpy()
+    named = table["side"].cast(pa.string()).to_numpy(zero_copy_only=False)
+    listed = np.isin(hours, plan.horizons) & np.isin(named, plan.sides)
+    if not listed.all():
+        raise ValueError(
+            f"the external scores hold {int((~listed).sum())} rows at a horizon or side the "
+            f"ladder plan lacks"
+        )
 
 
 def horizon_rows(
@@ -704,6 +721,8 @@ def ladder(
 ) -> dict[str, Any]:
     if plan.external is not None and external is None:
         raise ValueError("the plan names external scores but none were given")
+    if plan.external is not None and external is not None:
+        unlisted(external, plan)
     out: dict[str, Any] = {
         "accounting": {},
         "scores": [],
@@ -754,25 +773,17 @@ def run(
     labels_dir = data_dir / "labels" / params["labels_run"]
     grid_path = labels_dir / params["labels_grid"]["file"]
     table_path = inputs_dir / "inputs.parquet"
-    store.refuse_held_back(grid_path)
-    store.refuse_held_back(table_path)
+    values, grid, _ = store.read_inputs(
+        grid_path,
+        params["labels_grid"]["sha256"],
+        table_path,
+        complete["files"].get(table_path.name),
+        plan.columns,
+    )
+    external, external_sha = None, None
     if plan.external is not None:
-        store.refuse_held_back(plan.external[1], "hour")
-    if store.sha256(grid_path) != params["labels_grid"]["sha256"]:
-        raise ValueError(f"{grid_path}: not the grid the inputs run was made from")
-    if store.sha256(table_path) != complete["files"].get(table_path.name):
-        raise ValueError(f"{table_path}: its sha256 differs from complete.json's")
-    grid_table = pq.read_table(grid_path)
-    table = pq.read_table(table_path, columns=["ts_ns", "symbol", *plan.columns])
-    if not (
-        table["ts_ns"].equals(grid_table["ts_ns"]) and table["symbol"].equals(grid_table["symbol"])
-    ):
-        raise ValueError("the inputs' rows are not the grid's rows")
-    external = None
-    if plan.external is not None:
-        external = external_table(plan.external[1])
-    values = {n: table[n].to_numpy() for n in plan.columns}
-    grid = {n: grid_table[n].to_numpy(zero_copy_only=False) for n in grid_table.column_names}
+        data, external_sha = store.read_once(plan.external[1], "hour")
+        external = external_table(plan.external[1], data)
     out = ladder(values, grid, plan, external, log)
     seconds = time.perf_counter() - began
     plan_text = plan_path.read_text(encoding="utf-8")
@@ -785,7 +796,7 @@ def run(
         else {
             "name": plan.external[0],
             "file": plan.external[1].name,
-            "sha256": store.sha256(plan.external[1]),
+            "sha256": external_sha,
             "scheme": plan.external[2],
         },
         "code": {"uv_lock_sha256": labels.uv_lock()},
