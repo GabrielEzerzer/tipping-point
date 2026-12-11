@@ -11,6 +11,7 @@ from typing import Any
 
 import numpy as np
 import pyarrow as pa
+import pyarrow.acero as acero
 import pyarrow.parquet as pq
 import pytest
 from scipy.optimize import minimize
@@ -700,31 +701,33 @@ def test_external_scores_must_be_exactly_the_ladders_scored_rows(tmp_path: Path)
             ladder.ladder(values, grid, plan, pa.concat_tables([table, added]))
 
 
-def test_joined_external_scores_are_put_back_in_row_order() -> None:
-    threads = pa.cpu_count()
-    pa.set_cpu_count(8)
-    try:
-        n = 60_000
-        hours = labels.ns(date(2022, 1, 1)) + HOUR * np.arange(n // len(COINS), dtype=np.int64)
-        ts = np.repeat(hours, len(COINS))
-        symbol = np.tile(np.array(COINS, dtype=object), len(hours))
-        fold = quarter(ts)
-        own = np.arange(len(ts), dtype=np.float64)
-        table = pa.table(
-            {
-                "coin": symbol.astype(str),
-                "hour": ts,
-                "horizon": np.full(len(ts), 24),
-                "side": ["long"] * len(ts),
-                "score": own,
-                "fold": pa.array(fold, pa.int16()),
-                "scheme": ["loqo"] * len(ts),
-            }
-        )
-        table = table.take(np.random.default_rng(3).permutation(len(ts)))
-        got = ladder.external_scores(table, ts, symbol, fold, "loqo", 24, ["long"])
-    finally:
-        pa.set_cpu_count(threads)
+def test_joined_external_scores_are_put_back_in_row_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    perform_join = acero._perform_join
+
+    def reversed_join(*args: Any, **kwargs: Any) -> pa.Table:
+        joined = perform_join(*args, **kwargs)
+        return joined.take(np.arange(joined.num_rows)[::-1])
+
+    monkeypatch.setattr(acero, "_perform_join", reversed_join)
+    hours = labels.ns(date(2022, 1, 1)) + HOUR * np.arange(24 * 20, dtype=np.int64)
+    ts = np.repeat(hours, len(COINS))
+    symbol = np.tile(np.array(COINS, dtype=object), len(hours))
+    fold = quarter(ts)
+    assert not fold.any()
+    own = np.arange(len(ts), dtype=np.float64)
+    table = pa.table(
+        {
+            "coin": symbol.astype(str),
+            "hour": ts,
+            "horizon": np.full(len(ts), 24),
+            "side": ["long"] * len(ts),
+            "score": own,
+            "fold": pa.array(fold, pa.int16()),
+            "scheme": ["loqo"] * len(ts),
+        }
+    )
+    table = table.take(np.random.default_rng(3).permutation(len(ts)))
+    got = ladder.external_scores(table, ts, symbol, fold, "loqo", 24, ["long"])
     assert np.array_equal(got["long"], own), "a score sits at another row's (coin, hour)"
 
 
