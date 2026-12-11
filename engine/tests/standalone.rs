@@ -126,10 +126,6 @@ fn serve_starts_without_cargo_on_path() {
     assert!(stderr.contains("usage: serve"), "{stderr}");
 }
 
-/// The real `serve` process, as the app's sidecar or a shell would start it: a recorded script
-/// played back and recorded on an ephemeral port, then asked for its health and a table that
-/// only exists once it has rotated the run through `DuckDB`. The run's manifest names the commit
-/// the binary was built from, though no git is on its `PATH` (#79). Killed at the end.
 #[test]
 fn serve_plays_a_script_records_it_and_serves_its_tables() -> Result<(), Box<dyn std::error::Error>>
 {

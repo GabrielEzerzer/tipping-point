@@ -1,8 +1,6 @@
 //! The API's contract, pinned by golden files under `engine/tests/fixtures/api/`: every WebSocket
-//! message the engine sends or accepts, the lattice frame, every Arrow schema it serves, and a
-//! small Arrow stream. A protocol change fails here until the goldens are regenerated in the same
-//! commit (`TP_UPDATE_GOLDEN=1 cargo test -p engine-harness`). The app's mock replays the same
-//! files, so its fixtures come from the engine.
+//! message the engine sends or accepts, the lattice frame, every Arrow schema and an Arrow stream.
+//! A protocol change fails here until `TP_UPDATE_GOLDEN=1 cargo test -p engine-harness` reruns.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -295,8 +293,6 @@ fn catalog_status() -> Status {
     }
 }
 
-/// One of every message the engine sends, made by the code that sends them. The app's types and
-/// mock are written against these files.
 #[test]
 fn every_server_message_matches_the_catalog() -> Outcome {
     let scale = |price_decimals, qty_decimals| Scales {
