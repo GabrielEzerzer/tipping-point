@@ -8,11 +8,13 @@ import hashlib
 import importlib
 import json
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import ews_planted
 import fresh_files
+import ising_experiment
 import numpy as np
 import pytest
 from ews_planted import LATENT_EPS, V1_LAG, V1_PILOT_RUN, V1_REPLICAS, V1_TAU_C, write_latents
@@ -171,6 +173,34 @@ def _json(out: Path, table: str, L: int | None, name: str) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------- the planted answers come back
+
+
+def _drawn(script: str, *args: str) -> Path:
+    command = [*ising_experiment.FIGURE_ENVIRONMENT, "python", "-c", "import matplotlib"]
+    try:
+        made = subprocess.run(command, capture_output=True, text=True, timeout=300, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        pytest.skip(f"no isolated matplotlib here: {exc!r}")
+    if made.returncode != 0:
+        pytest.skip(f"no isolated matplotlib here: {made.stderr[-300:]}")
+    path = Path(common.__file__).with_name(script)
+    command = [*ising_experiment.FIGURE_ENVIRONMENT, "python", str(path), *args]
+    done = subprocess.run(command, capture_output=True, text=True, timeout=300, check=False)
+    assert done.returncode == 0, done.stderr[-2000:]
+    png = Path(done.stdout.strip().splitlines()[-1])
+    assert png.read_bytes().startswith(b"\x89PNG"), png
+    return png
+
+
+def test_the_latent_plot_draws_both_sizes_from_the_pass_json(passed: Path) -> None:
+    png = _drawn("latent_plot.py", str(passed), TRAINING, str(STEP), *map(str, SIZES))
+    assert png == passed / f"latent-curves-{TRAINING}.png"
+
+
+def test_the_scaling_plot_draws_each_table_beside_its_scaling_json(passed: Path) -> None:
+    for table in (TRAINED, TWIN):
+        png = _drawn("scaling_plot.py", str(passed / table / "scaling.json"))
+        assert png == passed / table / "scaling-L16-32.png"
 
 
 def test_the_pass_writes_its_report_and_logs_no_trial(data: Path, passed: Path) -> None:

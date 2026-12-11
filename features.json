@@ -70,8 +70,7 @@
       "command": "cargo run --release -p engine-harness --bin soak -- --hours 24",
       "inputs": "Binance live streams (network)",
       "outputs": "one line per period on stdout and in a file under harness/out/",
-      "test": "none",
-      "issue": 190
+      "test": "harness/engine-harness/src/bin/soak.rs"
     },
     {
       "name": "Ising staircase run",
@@ -478,9 +477,8 @@
       "description": "Shows the classic market warning indicators on the 2023 pilot year, logging no trial.",
       "command": "uv run python harness/market_ews_explore.py --run <labels run>",
       "inputs": "a labels run of the frozen labels file and the fetched Binance files",
-      "outputs": "AUC tables on stdout",
-      "test": "none",
-      "issue": 190
+      "outputs": "report.json and report.md in --out",
+      "test": "harness/tests/test_market_ews_explore.py"
     },
     {
       "name": "Circularity floor",
@@ -624,8 +622,7 @@
       "command": "uv run --isolated --no-project --with matplotlib==3.10.3 python harness/explore/latent_plot.py <out> <training> <step>",
       "inputs": "the exploratory pass's JSON",
       "outputs": "<out>/latent-curves-<training>.png",
-      "test": "none",
-      "issue": 190
+      "test": "harness/tests/test_explore.py"
     },
     {
       "name": "Exploratory scaling plot",
@@ -633,8 +630,7 @@
       "command": "uv run --isolated --no-project --with matplotlib==3.10.3 python harness/explore/scaling_plot.py <scaling.json>",
       "inputs": "scaling.json from the exploratory pass",
       "outputs": "a PNG beside the JSON",
-      "test": "none",
-      "issue": 190
+      "test": "harness/tests/test_explore.py"
     },
     {
       "name": "Kaggle plan runner",

@@ -33,6 +33,11 @@ RESEARCH_KAPPA = {
 }
 
 
+def abs_ci(ci: list[float]) -> list[float]:
+    low, high = sorted(ci)
+    return [0.0, max(-low, high)] if low <= 0 <= high else sorted([abs(low), abs(high)])
+
+
 def main() -> None:
     src = Path(sys.argv[1])
     data = json.loads(src.read_text("utf-8"))
@@ -59,7 +64,7 @@ def main() -> None:
         q = row["quantity"]
         xs = [float(L) for L in sizes]
         vals = [abs(row["per_L"][str(L)]["value"]) for L in sizes]
-        cis = [sorted(abs(v) for v in row["per_L"][str(L)]["ci"]) for L in sizes]
+        cis = [abs_ci(row["per_L"][str(L)]["ci"]) for L in sizes]
         lo = [v - c[0] for v, c in zip(vals, cis, strict=True)]
         hi = [c[1] - v for v, c in zip(vals, cis, strict=True)]
         # reference slopes through the staircases' geometric mean: a slope comparison only
@@ -94,7 +99,7 @@ def main() -> None:
         if row["pilot_per_L"]:
             px = [x * 1.06 for x in xs]
             pv = [abs(row["pilot_per_L"][str(L)]["value"]) for L in sizes]
-            pc = [sorted(abs(v) for v in row["pilot_per_L"][str(L)]["ci"]) for L in sizes]
+            pc = [abs_ci(row["pilot_per_L"][str(L)]["ci"]) for L in sizes]
             ax.errorbar(
                 px,
                 pv,
@@ -117,7 +122,7 @@ def main() -> None:
         ax.xaxis.set_minor_locator(NullLocator())
         # y: the data's own range with a margin, a few round ticks inside it (a log axis over a
         # narrow range would otherwise show no labelled tick at all)
-        lows = [c[0] for c in [*cis, *pc]]
+        lows = [c for c in [*vals, *(c[0] for c in [*cis, *pc])] if c > 0]
         highs = [c[1] for c in [*cis, *pc]]
         ymin, ymax = min(lows), max(highs)
         pad = (ymax / ymin) ** 0.12
