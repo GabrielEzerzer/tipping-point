@@ -230,4 +230,63 @@ mod tests {
         let second = report_line(2, Duration::from_secs(120), &feed, &stats, &since);
         assert!(second.contains(" parse_errors=4 (+1) "), "{second}");
     }
+
+    fn depth(first: u64, last: u64, prev: u64) -> String {
+        format!(
+            r#"{{"stream":"btcusdt@depth@100ms","data":{{"e":"depthUpdate","E":1,"T":1,"s":"BTCUSDT","U":{first},"u":{last},"pu":{prev},"b":[["100.0","1.000"]],"a":[]}}}}"#
+        )
+    }
+
+    #[test]
+    fn each_period_counts_gaps_resyncs_reconnects_and_drops_in_total_and_since_the_last() {
+        let scales = engine::market::Scales {
+            price_decimals: 1,
+            qty_decimals: 3,
+        };
+        let mut feed = Feed::new(
+            engine::venue::Venue::BinanceUsdm,
+            std::collections::BTreeMap::from([("BTCUSDT".to_owned(), scales)]),
+        );
+        feed.on_text(&depth(10, 12, 9)).expect("a depth frame");
+        let snapshot =
+            r#"{"lastUpdateId":11,"bids":[["99.0","2.000"]],"asks":[["101.0","1.000"]]}"#;
+        feed.on_snapshot("BTCUSDT", snapshot)
+            .expect("the snapshot syncs");
+        feed.on_text(&depth(20, 21, 19))
+            .expect("a depth frame past a gap");
+        let start = (Stats::default(), LiveStats::default());
+        let first_stats = LiveStats {
+            depth_reconnects: 2,
+            trade_reconnects: 1,
+            depth_frames_dropped: 5,
+            trade_frames_dropped: 4,
+            snapshot_fetches: 1,
+            ..LiveStats::default()
+        };
+        let first = report_line(1, Duration::from_secs(60), &feed, &first_stats, &start);
+        assert!(
+            first.starts_with(
+                "period=1 elapsed=60s gaps=1 (+1) resyncs=1 (+1) reconnects=3 (+3) \
+                 dropped=9 (+9) snapshots=1 (+1) "
+            ),
+            "{first}"
+        );
+        assert!(first.ends_with(" synced=0/1"), "{first}");
+
+        let since = (*feed.stats(), first_stats);
+        let second_stats = LiveStats {
+            trade_reconnects: 2,
+            depth_frames_dropped: 7,
+            snapshot_fetches: 2,
+            ..first_stats
+        };
+        let second = report_line(2, Duration::from_secs(120), &feed, &second_stats, &since);
+        assert!(
+            second.starts_with(
+                "period=2 elapsed=120s gaps=1 (+0) resyncs=1 (+0) reconnects=4 (+1) \
+                 dropped=11 (+2) snapshots=2 (+1) "
+            ),
+            "{second}"
+        );
+    }
 }
