@@ -3,8 +3,10 @@
 # after a kill, and the merge's checks. No real data.
 
 import copy
+import functools
 import hashlib
 import json
+import math
 import re
 import subprocess
 import tomllib
@@ -17,10 +19,11 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+import torch
 from tipping_point.book.features import FEATURES, FORMAT
 from tipping_point.ews import prereg
 from tipping_point.ising import io
-from tipping_point.jepa import days, minutes, train
+from tipping_point.jepa import days, minutes, readout, train
 from tipping_point.jepa import market_extract as mx
 
 SHORT = market_toy.config(steps=12, checkpoint_every=4, monitor_every=4, pca_frames=128)
@@ -70,6 +73,19 @@ def short(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(mx, "BLOCK", 2)
 
 
+@pytest.fixture
+def batch_shapes_pinned(monkeypatch: pytest.MonkeyPatch) -> None:
+    windows = math.gcd(days.MINUTES, SHORT.model.context - 1)
+    assert windows > 1, "a unit and one read then share every batch's shape and minutes"
+    monkeypatch.setattr(minutes, "readouts", functools.partial(minutes.readouts, windows=windows))
+    project = readout.Pca.project
+
+    def row_by_row(pca: readout.Pca, embedding: torch.Tensor) -> torch.Tensor:
+        return torch.cat([project(pca, row) for row in embedding.split(1)])
+
+    monkeypatch.setattr(readout.Pca, "project", row_by_row)
+
+
 def _book(until: date = days.CONFIRMATORY) -> mx.Book:
     source = market_toy.Source()
     return mx.Book({name: source for name, _, _ in mx.FOLDERS}, until)
@@ -89,7 +105,7 @@ def _shas(folder: Path) -> dict[str, str]:
 
 
 def test_units_split_across_shards_merge_into_bitwise_what_one_read_gives(
-    primaries: tuple[Path, Path], short: None, tmp_path: Path
+    primaries: tuple[Path, Path], short: None, batch_shapes_pinned: None, tmp_path: Path
 ) -> None:
     _, models, scaling = _loaded(primaries)
     book, out = _book(), tmp_path / "units"
@@ -439,6 +455,7 @@ def test_a_gated_run_reads_the_confirmatory_span_and_merges_under_its_gate(
     repo: tuple[Path, Path, Path],
     primaries: tuple[Path, Path],
     short: None,
+    batch_shapes_pinned: None,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -541,7 +558,11 @@ FIT = "fit = { start = 2023-01-18, end = 2023-09-30 }"
 
 
 def test_the_fit_span_and_the_tail_are_the_frozen_file_s(
-    repo: tuple[Path, Path, Path], primaries: tuple[Path, Path], short: None, tmp_path: Path
+    repo: tuple[Path, Path, Path],
+    primaries: tuple[Path, Path],
+    short: None,
+    batch_shapes_pinned: None,
+    tmp_path: Path,
 ) -> None:
     root, path, pins_path = repo
     end = mx.TRAIN_START + timedelta(days=4)
