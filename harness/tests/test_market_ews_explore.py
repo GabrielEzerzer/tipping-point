@@ -1,6 +1,6 @@
-# The exploratory market indicators (harness/market_ews_explore.py) end to end on a synthetic labels
-# run of the frozen labels file: variance planted to ramp before each onset reads as an AUC near 1,
-# AC1 on the same noise near 0.5, the same-input tier keeps the same segments, and no trial is logged.
+# The exploratory market indicators (harness/market_ews_explore.py) end to end on a synthetic
+# labels run of the frozen labels file: variance planted to ramp before each onset reads as an AUC
+# near 1, AC1 on the same noise near 0.5, the same-input tier keeps its segments, no trial logged.
 import json
 import subprocess
 from datetime import date, timedelta
@@ -125,7 +125,8 @@ def test_the_indicators_read_a_planted_variance_ramp_and_log_no_trial(
     monkeypatch.setattr(prereg, "log_trials", refused)
     out = tmp_path / "out"
     argv = ["--run", str(run), "--labels", str(labels.path), "--archive", str(tmp_path / "a")]
-    assert mx.main([*argv, "--book", str(tmp_path / "book"), "--out", str(out), "--draws", "50"]) == 0
+    argv += ["--book", str(tmp_path / "book"), "--out", str(out), "--draws", "50"]
+    assert mx.main(argv) == 0
     assert asked == [([BTC, ETH], *mx.READ, tmp_path / "a")]
 
     report = json.loads((out / "report.json").read_text("utf-8"))

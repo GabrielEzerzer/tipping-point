@@ -478,8 +478,10 @@ def test_the_join_links_runs_and_tables_and_skips_what_it_may_not_read(
     assert not (into / "ising" / confirmatory.name).exists()
     (s,) = ising.series(ising.open_run(into / "ising" / run_id), "matched", TRAINED)
     assert s.latents["surprise"].shape == s.abs_m.shape
-    fresh_files.rmtree(into)  # hard links: removing the join leaves what it joined
-    assert (local / "ising" / run_id / "complete.json").is_file()
+    fresh_files.rmtree(into)
+    assert (local / "ising" / run_id / "complete.json").is_file(), (
+        "the join is hard links, so removing it leaves what it joined"
+    )
 
 
 def test_the_join_refuses_a_table_read_from_other_bytes(data: Path, tmp_path: Path) -> None:
