@@ -3,11 +3,12 @@
 Tipping Point tests whether warnings read from a self-supervised world model, a JEPA
 (joint-embedding predictive architecture), come earlier or more reliably than classical
 early-warning statistics. It runs the comparison twice: on the simulated 2D Ising model, whose
-critical point and exponents are known exactly, and on a held-back test on 30 Binance USDT
-perpetual futures, where the event is a long liquidation cascade. Each test was written down
-before its confirmatory data were opened: the Ising tests as pre-registrations frozen at git tags,
-the market test as a plan that pins its code, models and decision rule, each version of which
-[docs/market.md](docs/market.md#coin-panel) records.
+critical point and exponents are known exactly, and on a held-back test on 30 Binance USDT perpetual
+futures, where the event is a long liquidation cascade. The Ising tests are pre-registrations frozen
+at git tags before their confirmatory data were read. The market test's plan was first written
+before any held-back day was opened and pins the code, models and decision rule; its side was then
+chosen from the first test's label counts, and [docs/market.md](docs/market.md#coin-panel) records
+each version.
 
 ## What happened
 
@@ -28,14 +29,14 @@ component had its AUC interval above 0.5 before the transition in only 17 of 45 
 their twins on an energy probe, but by little: the twins already read the energy with R² = 0.99506
 at L = 16, and training adds 0.00249 as the mean over L.
 
-The market has no exact answer to check against, so the opponent has to be fair instead. The
-inputs come as a ladder of groups (volatility, the price path, taker flow and leverage), and the
-classical opponent, the window comparator, is a logistic regression on plain statistics of the same
-336-hour windows of all of them: it sees what the JEPA sees. Everything was developed on 2022 and
-2023. On the 33 held-back months from January 2024 to September 2026, the frozen JEPA ranked the
-hours before long cascades worse than the comparator, by 0.103 in long AUC at 24 hours, and was
-ahead in 1 of 11 quarters. It also trailed its own untrained twin, and its difference from the
-classic early-warning indicators, +0.029, has an interval that spans zero.
+The market has no exact answer to check against, so the opponent has to be fair instead. The inputs
+come in four groups (volatility, the price path, taker flow and leverage), and the classical
+opponent, the window comparator, is a logistic regression on plain statistics of the same 336-hour
+windows of all of them: it sees what the JEPA sees. Everything was developed on 2022 and 2023. On
+the 33 held-back months from January 2024 to September 2026, the frozen JEPA ranked the hours before
+long cascades worse than the comparator, by 0.103 in long AUC at 24 hours, and was ahead in 1 of 11
+quarters. It also trailed its own untrained twin. Against the classic early-warning indicators,
+which read fewer inputs than the JEPA, its difference of +0.029 has an interval that spans zero.
 
 ## Results
 
@@ -46,7 +47,7 @@ classic early-warning indicators, +0.029, has an interval that spans zero.
 | Ising, JEPA (ising-latent-v1) | AUC of the first component's variance before Tc, trained minus twin | -0.592 | -0.730 to -0.453 | the judged rise fails (17 of 45 cells); this margin has no verdict |
 | Ising, JEPA (ising-latent-v1) | Energy probe R², trained minus twin | +0.00249 | +0.00222 to +0.00274 | pass |
 | Market, held-back test | Long AUC at 24 h, JEPA minus window comparator | -0.103 | -0.161 to -0.053 | not supported |
-| Market, held-back test | JEPA minus classic early-warning indicators | +0.029 | -0.023 to +0.079 | no verdict |
+| Market, held-back test | JEPA minus classic early-warning indicators, which read fewer inputs | +0.029 | -0.023 to +0.079 | no verdict |
 | Market, held-back test | JEPA minus its untrained twin | -0.094 | -0.145 to -0.042 | no verdict |
 
 The Ising intervals are percentile bootstraps over simulation seeds and then replicas within each
@@ -96,9 +97,7 @@ finite-size scaling.
   [docs/market.md](docs/market.md#coin-panel)
 - **Held-back test.** A written plan, [`panel/test.toml`](python/tipping_point/src/tipping_point/panel/test.toml),
   pins the code, the development runs, every arm's models by sha256, their configurations and the
-  decision rule. The AUC is read in each of the eleven calendar quarters and averaged; the outcome
-  is `supported` only when the lower 5% bootstrap point of JEPA minus window comparator, long AUC
-  at 24 hours, is above zero. [docs/market.md](docs/market.md#coin-panel)
+  decision rule. [docs/market.md](docs/market.md#coin-panel)
 - **Engine.** A Rust engine (`engine/`) that stores runs and archive data and serves them over a
   local HTTP API. [docs/engine.md](docs/engine.md)
 
@@ -110,11 +109,6 @@ Each test is written down in a file in [`paper/prereg/`](paper/prereg/): its hyp
 numbers that would confirm or refute them, its data, its parameters and its trial budget. The file
 is frozen at a git tag before its confirmatory data are read, and the scorer refuses a file that
 differs from the tagged one, runs not made from the tag's commit, or a scoring past the budget.
-Each file states what was seen before its freeze (`[disclosure]`) and logs any change after it
-(`[deviations]`); a change after the freeze is a new version. Choices made after an exploratory
-look are disclosed as such: ising-latent-v1's rules were rewritten after exploratory reads of two
-models, and market-labels-v1's null-stretch rule was chosen after the pilot, outside the ranges
-declared beforehand.
 
 | file | tag | what it fixes |
 |---|---|---|
@@ -125,10 +119,7 @@ declared beforehand.
 | [market-latent-v1.toml](paper/prereg/market-latent-v1.toml) | `prereg/market-latent-v1` | the market latent test: the pinned checkpoints, their twins and four latent pairs |
 
 The first market design (market-ews-v1 and market-latent-v1) was run, failed and was replaced by
-the coin panel's held-back test. That test is fixed by its written plan,
-[`panel/test.toml`](python/tipping_point/src/tipping_point/panel/test.toml);
-[docs/market.md](docs/market.md#coin-panel) records each version of the plan and what was seen
-before it.
+the coin panel's held-back test.
 
 Some frozen files point to a README section by name, such as "README: Which stream a run draws".
 Those sections now live in [`docs/`](docs/): that one is in
@@ -180,8 +171,8 @@ uv run python -m tipping_point.panel test run
 
 ## Limits
 
-- The Ising results are at one ramp rate, at which the classical indicators are saturated, so
-  there the exponents separate the methods and the AUCs do not.
+- The Ising results are at one ramp rate, at which the classical indicators are saturated, so no
+  latent indicator can beat them on AUC there; the exponents are the informative comparison.
 - The market JEPA was trained by settings whose encoders did not beat their untrained copies on a
   label-free check on the development folds, and was scored anyway under a recorded decision
   ([issue 233](https://github.com/GabrielEzerzer/tipping-point/issues/233)). `not supported` is a
