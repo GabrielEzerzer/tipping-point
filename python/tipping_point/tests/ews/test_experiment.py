@@ -297,6 +297,32 @@ def _fingerprint(rows: list[dict[str, Any]]) -> str:
     return hashlib.sha256(json.dumps(plain).encode()).hexdigest()
 
 
+def _as_scored_at_5f94ac1(name: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    if name == "auc":
+        return [
+            r | {"auc": 1 - r["auc"], "auc_lo": 1 - r["auc_hi"], "auc_hi": 1 - r["auc_lo"]}
+            if r["direction"] == "less"
+            else r
+            for r in rows
+        ]
+    if name != "margins":
+        return rows
+    unoriented = []
+    for r in rows:
+        if r["quantity"] == "auc_surprise_level":
+            deltas = np.negative(r["margins"])
+            signs = fss.PASS if np.isfinite(deltas).all() else fss.INCONCLUSIVE
+            r = r | {
+                "margins": deltas.tolist(),
+                "margin": -r["margin"],
+                "lo": -r["hi"],
+                "hi": -r["lo"],
+                "sign_test": fss.FAIL if np.any(deltas <= 0) else signs,
+            }
+        unoriented.append(r)
+    return unoriented
+
+
 def test_the_planted_tables_are_the_ones_taken_at_5f94ac1(scored: Path) -> None:
     """The golden is this fixture's tables at 5f94ac1, before the scorer saved any part of itself
     (their rows dumped from that tree, then fingerprinted as here). Every table, row for row: saving
@@ -305,7 +331,7 @@ def test_the_planted_tables_are_the_ones_taken_at_5f94ac1(scored: Path) -> None:
     assert golden["made_by"] == "5f94ac15cc52065ffa28a09eed186a98ce39e9d2"
     found = {}
     for name in TABLES:
-        rows = _rows(scored, name)
+        rows = _as_scored_at_5f94ac1(name, _rows(scored, name))
         found[name] = {"rows": len(rows), "sha256": _fingerprint(rows)}
     assert found == golden["tables"]
 

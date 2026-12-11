@@ -115,8 +115,8 @@ Reported without a verdict:
 - Surprise's level, the descriptive surprise-trend row, is not quoted here. In this result's stored
   `auc` table its rows hold P(positive > negative), not the AUC oriented to `less` that the file
   names: read 1 - auc, with CI [1 - auc_hi, 1 - auc_lo]. Its `auc_surprise_level` margins are
-  negated the same way: read -margin, with CI [-hi, -lo]. The scorer now stores the oriented
-  values.
+  negated the same way: read -margin, with CI [-hi, -lo], and each per-seed margin negated; their
+  `sign_test` was taken on the stored signs. The scorer now stores the oriented values.
 - Other probes, trained minus twin, as the mean over L: L^2 Var R^2 +0.103 [+0.093, +0.112], its
   selectivity +0.065 [+0.057, +0.073]; |m| R^2 -0.00019, with the twins at 0.99997 and above.
 - Ablations, three seeds each. EMA-only: energy R^2 margin +0.00248, selectivity +0.00003
