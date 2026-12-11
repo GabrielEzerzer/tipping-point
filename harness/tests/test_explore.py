@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import ews_planted
+import fresh_files
 import numpy as np
 import pytest
 from ews_planted import LATENT_EPS, V1_LAG, V1_PILOT_RUN, V1_REPLICAS, V1_TAU_C, write_latents
@@ -447,7 +448,7 @@ def test_the_join_links_runs_and_tables_and_skips_what_it_may_not_read(
     assert not (into / "ising" / confirmatory.name).exists()
     (s,) = ising.series(ising.open_run(into / "ising" / run_id), "matched", TRAINED)
     assert s.latents["surprise"].shape == s.abs_m.shape
-    shutil.rmtree(into)  # hard links: removing the join leaves what it joined
+    fresh_files.rmtree(into)  # hard links: removing the join leaves what it joined
     assert (local / "ising" / run_id / "complete.json").is_file()
 
 

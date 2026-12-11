@@ -9,6 +9,7 @@ import shutil
 from pathlib import Path
 
 import ews_planted
+import fresh_files
 import jepa_ising
 import numpy as np
 import pyarrow as pa
@@ -367,10 +368,10 @@ def test_verify_refuses_a_latents_table_whose_rows_are_not_its_rules(
     original = pq.read_table(chunk)
 
     def rewrite(table: pa.Table | None, path: Path = chunk) -> list[str]:
-        path.unlink()
+        fresh_files.unlink(path)
         if table is not None:
             pq.write_table(table, path, compression="zstd")
-        (out / "complete.json").unlink()
+        fresh_files.unlink(out / "complete.json")
         extract._complete(out)
         assert train.verify(out) == []  # every file hashes as complete.json says
         return extract.verify(out)
