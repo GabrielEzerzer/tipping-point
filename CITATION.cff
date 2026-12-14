@@ -9,3 +9,10 @@ repository-code: "https://github.com/GabrielEzerzer/tipping-point"
 url: "https://github.com/GabrielEzerzer/tipping-point"
 license: MIT
 version: "0.1.0"
+preferred-citation:
+  type: article
+  title: "Tipping Point: early warnings of regime shifts from a self-supervised world model"
+  authors:
+    - given-names: Gabriel
+      family-names: Ezerzer
+  doi: "10.5281/zenodo.25092018"
