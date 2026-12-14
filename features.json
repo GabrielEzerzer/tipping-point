@@ -370,7 +370,7 @@
     },
     {
       "name": "ising-ews-v1 figure",
-      "description": "Draws the README's figure of the ising-ews-v1 result from its result folder.",
+      "description": "Draws the figure of the ising-ews-v1 result in docs/results.md from its result folder.",
       "command": "uv run --with matplotlib==3.10.3 python harness/ews_v1_figure.py <result dir> paper/figures/ising-ews-v1.png",
       "inputs": "the result folder's fss, peaks and auc tables",
       "outputs": "a PNG",

@@ -16,10 +16,10 @@ Paper: [doi:10.5281/zenodo.25092018](https://doi.org/10.5281/zenodo.25092018)
 |---|---|---|---|---|
 | Ising, classical | Exponent of L² Var(\|m\|) at Tc, exact 7/4 | 1.766 | 1.739 to 1.792 | pass; all five hypotheses pass |
 | Ising, classical | 1/ν from where Var(\|m\|) peaks, exact 1 | 1.007 | 0.930 to 1.143 | pass |
-| Ising, JEPA | AUC of the first component's variance before Tc, trained minus twin | -0.592 | -0.730 to -0.453 | the judged rise fails (17 of 45 cells) |
+| Ising, JEPA | AUC of the first component's variance before Tc, trained minus twin | -0.592 | -0.730 to -0.453 | the judged rise fails (17 of 45 cells); this margin has no verdict |
 | Ising, JEPA | Energy probe R², trained minus twin | +0.00249 | +0.00222 to +0.00274 | pass |
 | Market, held-back | Long AUC at 24 h, JEPA minus window comparator | -0.103 | -0.161 to -0.053 | not supported |
-| Market, held-back | JEPA minus classic early-warning indicators | +0.029 | -0.023 to +0.079 | no verdict |
+| Market, held-back | JEPA minus classic early-warning indicators, which read fewer inputs | +0.029 | -0.023 to +0.079 | no verdict |
 | Market, held-back | JEPA minus its untrained twin | -0.094 | -0.145 to -0.042 | no verdict |
 
 The classical indicators recover the exact Ising scaling. Through an untrained encoder, the JEPA's
@@ -41,8 +41,10 @@ at step 0, so learning can be told apart from what a random encoder already does
 the JEPA reads 336 hours of hourly inputs per coin (volatility, the price path, taker flow and
 leverage), and its opponent is a logistic regression on plain statistics of the same window. The
 models were developed on 2022 and 2023 and tested once on 33 held-back months, January 2024 to
-September 2026. Each test was written down and frozen at a git tag before its data were read
-([pre-registration](docs/preregistration.md)).
+September 2026. The Ising tests were frozen at git tags before their confirmatory data were read
+([pre-registration](docs/preregistration.md)). The market test's plan was written before any
+held-back day was opened; its side was then chosen from the first test's label counts
+([versions](docs/market.md#coin-panel)).
 
 More: [overview and how the work went](docs/overview.md) · [Ising](docs/ising.md) ·
 [market](docs/market.md) · [engine](docs/engine.md) · every command in [`features.json`](features.json).
