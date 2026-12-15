@@ -636,3 +636,33 @@ def test_a_confirmatory_run_refuses_an_archive_changed_while_it_was_read(
         msc.run(pre, run, none, none, root, data)
     assert prereg.trials(data, pre) == 0
     assert not [p for p in (data / "ews").glob("*") if p.is_dir()]
+
+
+def test_surrogate_rates_exclude_undefined_indicators(
+    planted: msc.Evaluation,
+    frozen: tuple[prereg.Prereg, prereg.Prereg],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    doc = _small(frozen[1]).doc
+    pipes = msc.pipelines(doc, ["variance"])
+    segs = planted.segments
+    scored = msc.score_segments(segs, pipes, doc)
+
+    def pvalues(x: np.ndarray, *args: Any, symbol: int, control: bool, **kwargs: Any):
+        p = np.full(len(x), np.nan)
+        if symbol == ms.group_code(doc["data"]["symbols"], BTC):
+            p[:2] = [0.05, 0.8] if control else [0.01, 0.05]
+        return np.zeros(len(x)), p
+
+    monkeypatch.setattr(ms, "surrogate_pvalues", pvalues)
+    rows = msc.surrogate_table(segs, scored, pipes, doc)
+    for group in (BTC, "pooled"):
+        row = next(r for r in rows if r["group"] == group)
+        assert (row["n_pos"], row["n_neg"]) == (2, 2)
+        assert row["detected"] == 1.0
+        assert row["false_positive"] == 0.5
+
+    empty = next(r for r in rows if r["group"] == ETH)
+    assert (empty["n_pos"], empty["n_neg"]) == (0, 0)
+    assert np.isnan(empty["detected"])
+    assert np.isnan(empty["false_positive"])

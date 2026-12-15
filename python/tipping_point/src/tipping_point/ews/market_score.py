@@ -505,14 +505,15 @@ def surrogate_table(
             for group in report_groups(doc):
                 ev, ct = sides(group, symbols, pos, neg, scored.alone[h])
                 p, q = np.concatenate(ev), np.concatenate(ct)
+                p, q = p[np.isfinite(p)], q[np.isfinite(q)]
                 rows.append(
                     {"indicator": name, "horizon_bars": h, "group": group}
                     | {
                         "surrogate": sc["surrogates"]["secondary"],
                         "n_surrogates": n,
                         "alpha": SURROGATE_ALPHA,
-                        "detected": float(np.nanmean(p <= SURROGATE_ALPHA)) if len(p) else math.nan,
-                        "false_positive": float(np.nanmean(q <= SURROGATE_ALPHA))
+                        "detected": float(np.mean(p <= SURROGATE_ALPHA)) if len(p) else math.nan,
+                        "false_positive": float(np.mean(q <= SURROGATE_ALPHA))
                         if len(q)
                         else math.nan,
                         "n_pos": len(p),
